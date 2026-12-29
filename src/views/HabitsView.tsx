@@ -2,6 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
+import { SkincarePanel } from '../components/routines/SkincarePanel';
+import { HaircarePanel } from '../components/routines/HaircarePanel';
+import { YogaPanel } from '../components/routines/YogaPanel';
+import { RoutineSuggestionsBar, type RoutineSuggestion } from '../components/routines/RoutineSuggestionsBar';
 
 interface HobbySession {
   id: string;
@@ -20,7 +24,7 @@ export const HabitsView: React.FC = () => {
   const hydrate = useAppStore((s) => s.hydrate);
   const pushToast = useAppStore((s) => s.pushToast);
 
-  const [tab, setTab] = useState<'anchors' | 'hobbies'>('anchors');
+  const [tab, setTab] = useState<'anchors' | 'skincare' | 'haircare' | 'yoga' | 'hobbies'>('anchors');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('self_care');
   const [normalVer, setNormalVer] = useState('');
@@ -31,6 +35,12 @@ export const HabitsView: React.FC = () => {
   const [sessionType, setSessionType] = useState('practice');
   const [topic, setTopic] = useState('');
   const [duration, setDuration] = useState('30');
+  const [routinesData, setRoutinesData] = useState<{
+    skincare: Pick<React.ComponentProps<typeof SkincarePanel>, 'profile' | 'products' | 'steps'>;
+    haircare: Pick<React.ComponentProps<typeof HaircarePanel>, 'profile' | 'products' | 'steps'>;
+    yoga: Pick<React.ComponentProps<typeof YogaPanel>, 'programme' | 'sessions'>;
+    suggestions: RoutineSuggestion[];
+  } | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -42,8 +52,16 @@ export const HabitsView: React.FC = () => {
     }
   };
 
+  const loadRoutines = async () => {
+    const res = await authFetch('/api/routines/overview');
+    if (res.ok) {
+      setRoutinesData(await res.json());
+    }
+  };
+
   useEffect(() => {
     loadHobbies();
+    loadRoutines();
   }, []);
 
   const getTodayMode = (habitId: string) =>
@@ -58,12 +76,47 @@ export const HabitsView: React.FC = () => {
         </p>
       </div>
 
-      <div className="flex items-center gap-1 rounded-lg bg-stone-100 dark:bg-stone-900 p-1 w-fit">
-        <button type="button" onClick={() => setTab('anchors')} className={`px-3 py-1.5 rounded-md text-xs font-medium ${tab === 'anchors' ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'}`}>Daily anchors & routines</button>
-        <button type="button" onClick={() => setTab('hobbies')} className={`px-3 py-1.5 rounded-md text-xs font-medium ${tab === 'hobbies' ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'}`}>Kathak & hobbies</button>
+      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-stone-100 dark:bg-stone-900 p-1 w-fit">
+        {([
+          ['anchors', 'Daily anchors'],
+          ['skincare', 'Skincare'],
+          ['haircare', 'Haircare'],
+          ['yoga', 'Yoga (7-Day)'],
+          ['hobbies', 'Kathak & hobbies'],
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setTab(id)} className={`px-3 py-1.5 rounded-md text-xs font-medium ${tab === id ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'}`}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      {tab === 'anchors' ? (
+      {routinesData && <RoutineSuggestionsBar suggestions={routinesData.suggestions || []} onReload={loadRoutines} />}
+
+      {tab === 'skincare' && routinesData && (
+        <SkincarePanel
+          profile={routinesData.skincare.profile}
+          products={routinesData.skincare.products}
+          steps={routinesData.skincare.steps}
+          onReload={() => { loadRoutines(); hydrate(); }}
+        />
+      )}
+      {tab === 'haircare' && routinesData && (
+        <HaircarePanel
+          profile={routinesData.haircare.profile}
+          products={routinesData.haircare.products}
+          steps={routinesData.haircare.steps}
+          onReload={() => { loadRoutines(); hydrate(); }}
+        />
+      )}
+      {tab === 'yoga' && routinesData && (
+        <YogaPanel
+          programme={routinesData.yoga.programme}
+          sessions={routinesData.yoga.sessions}
+          onReload={() => { loadRoutines(); hydrate(); }}
+        />
+      )}
+
+      {tab === 'anchors' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {habits.map((h) => {
@@ -133,7 +186,8 @@ export const HabitsView: React.FC = () => {
             <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white">Add habit</button>
           </form>
         </div>
-      ) : (
+      )}
+      {tab === 'hobbies' && (
         <div className="space-y-4">
           <form
             onSubmit={async (e) => {

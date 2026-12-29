@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
+import { FrenchDashboard } from '../components/languages/FrenchDashboard';
 
 interface LangTrack {
   id: string;
@@ -95,6 +96,8 @@ export const LanguagesView: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {activeLang === 'French' && <FrenchDashboard onDataChanged={load} />}
 
       {track && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

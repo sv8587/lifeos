@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Check, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
+import { ResourceHub, type PlatformResourceItem } from '../components/career/ResourceHub';
+import { PracticeWorkspace, type PracticeSessionItem, type TrackStatItem } from '../components/career/PracticeWorkspace';
 
 interface Track {
   id: string;
@@ -48,7 +50,10 @@ export const CareerView: React.FC = () => {
   const [resources, setResources] = useState<Resource[]>([]);
   const [dsa, setDsa] = useState<DsaProblem[]>([]);
   const [selectedTrackId, setSelectedTrackId] = useState('');
-  const [tab, setTab] = useState<'roadmaps' | 'dsa' | 'rotation'>('roadmaps');
+  const [tab, setTab] = useState<'roadmaps' | 'hub' | 'practice' | 'rotation' | 'dsa'>('roadmaps');
+  const [hubResources, setHubResources] = useState<PlatformResourceItem[]>([]);
+  const [practiceSessions, setPracticeSessions] = useState<PracticeSessionItem[]>([]);
+  const [trackStats, setTrackStats] = useState<TrackStatItem[]>([]);
 
   const [msTitle, setMsTitle] = useState('');
   const [msLevel, setMsLevel] = useState('beginner');
@@ -63,14 +68,21 @@ export const CareerView: React.FC = () => {
   const [dsaRevisit, setDsaRevisit] = useState('');
 
   const load = async () => {
-    const res = await authFetch('/api/career');
-    if (!res.ok) return;
-    const data = await res.json();
-    setTracks(data.tracks || []);
-    setMilestones(data.milestones || []);
-    setResources(data.resources || []);
-    setDsa(data.dsaProblems || []);
-    if (!selectedTrackId && data.tracks?.[0]?.id) setSelectedTrackId(data.tracks[0].id);
+    const [res, hubRes] = await Promise.all([authFetch('/api/career'), authFetch('/api/career/hub')]);
+    if (res.ok) {
+      const data = await res.json();
+      setTracks(data.tracks || []);
+      setMilestones(data.milestones || []);
+      setResources(data.resources || []);
+      setDsa(data.dsaProblems || []);
+      if (!selectedTrackId && data.tracks?.[0]?.id) setSelectedTrackId(data.tracks[0].id);
+    }
+    if (hubRes.ok) {
+      const h = await hubRes.json();
+      setHubResources(h.resources || []);
+      setPracticeSessions(h.sessions || []);
+      setTrackStats(h.trackStats || []);
+    }
   };
 
   useEffect(() => {
@@ -142,9 +154,11 @@ export const CareerView: React.FC = () => {
         </p>
       </div>
 
-      <div className="flex items-center gap-1 rounded-lg bg-stone-100 dark:bg-stone-900 p-1 w-fit">
+      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-stone-100 dark:bg-stone-900 p-1 w-fit">
         {([
           { id: 'roadmaps', label: '9 Skill Tracks' },
+          { id: 'hub', label: 'Resource Hub' },
+          { id: 'practice', label: 'Practice Workspaces' },
           { id: 'rotation', label: 'Weekly Rotation' },
           { id: 'dsa', label: 'DSA Tracker' },
         ] as const).map((t) => (
@@ -158,6 +172,11 @@ export const CareerView: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {tab === 'hub' && <ResourceHub tracks={tracks} resources={hubResources} onReload={load} />}
+      {tab === 'practice' && (
+        <PracticeWorkspace tracks={tracks} sessions={practiceSessions} trackStats={trackStats} onReload={load} />
+      )}
 
       {tab === 'roadmaps' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

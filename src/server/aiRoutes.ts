@@ -5,19 +5,29 @@ import { db } from '../db/index.ts';
 import {
   aiConversations,
   calendarEvents,
+  externalIntegrations,
+  githubLinkedIssues,
+  githubRepositories,
+  githubRepositoryActivity,
   goals,
   habitCompletions,
   habits,
   hydrationLogs,
   importedFiles,
   journalEntries,
+  languageActivityLogs,
+  languageTracks,
   mealLogItems,
   mealLogs,
   messMenuItems,
   messMenus,
   nutritionProfiles,
   nutritionalTargets,
+  practiceSessions,
   profiles,
+  routineFeedback,
+  routineLogs,
+  skillTracks,
   skippedMeals,
   tasks,
   userPreferences,
@@ -82,6 +92,15 @@ router.post('/plan', async (req: AuthRequest, res) => {
       mealLogItemRows,
       skipRows,
       hydrationRows,
+      langTrackRows,
+      langActRows,
+      extIntRows,
+      pracRows,
+      ghReposRows,
+      ghActRows,
+      ghIssuesRows,
+      rLogRows,
+      rFbRows,
     ] = await Promise.all([
       db.select().from(profiles).where(eq(profiles.uid, uid)).limit(1),
       db.select().from(userPreferences).where(eq(userPreferences.userId, uid)).limit(1),
@@ -104,6 +123,15 @@ router.post('/plan', async (req: AuthRequest, res) => {
       db.select().from(mealLogItems).where(eq(mealLogItems.userId, uid)),
       db.select().from(skippedMeals).where(and(eq(skippedMeals.userId, uid), eq(skippedMeals.date, today))),
       db.select().from(hydrationLogs).where(and(eq(hydrationLogs.userId, uid), eq(hydrationLogs.date, today))),
+      db.select().from(languageTracks).where(eq(languageTracks.userId, uid)),
+      db.select().from(languageActivityLogs).where(and(eq(languageActivityLogs.userId, uid), eq(languageActivityLogs.language, 'French'))).orderBy(desc(languageActivityLogs.date)).limit(30),
+      db.select({ provider: externalIntegrations.provider, status: externalIntegrations.status, lastSyncedAt: externalIntegrations.lastSyncedAt }).from(externalIntegrations).where(eq(externalIntegrations.userId, uid)),
+      db.select().from(practiceSessions).where(eq(practiceSessions.userId, uid)).orderBy(desc(practiceSessions.date)).limit(20),
+      db.select().from(githubRepositories).where(and(eq(githubRepositories.userId, uid), eq(githubRepositories.isTracked, true))),
+      db.select().from(githubRepositoryActivity).where(eq(githubRepositoryActivity.userId, uid)).orderBy(desc(githubRepositoryActivity.occurredAt)).limit(20),
+      db.select().from(githubLinkedIssues).where(and(eq(githubLinkedIssues.userId, uid), eq(githubLinkedIssues.state, 'open'))).limit(20),
+      db.select().from(routineLogs).where(and(eq(routineLogs.userId, uid), eq(routineLogs.date, today))),
+      db.select().from(routineFeedback).where(and(eq(routineFeedback.userId, uid), eq(routineFeedback.status, 'pending'))).limit(10),
     ]);
 
     const pref = prefRows[0];
@@ -185,6 +213,53 @@ router.post('/plan', async (req: AuthRequest, res) => {
           skippedMealsToday: skipRows.map((s) => ({ mealType: s.mealType, reason: s.reason })),
           activeMessMenuToday: todayMenuDishes,
         },
+        crossModule: {
+          french: {
+            level: langTrackRows.find((t) => t.language.toLowerCase() === 'french')?.currentLevel || 'Beginner (A1)',
+            weeklyMinutes: langActRows.filter((l) => l.date >= new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)).reduce((a, l) => a + l.durationMinutes, 0),
+            duolingoConnected: extIntRows.some((e) => e.provider === 'duolingo' && e.status === 'connected'),
+            weakTopics: langActRows.filter((l) => l.masteryStatus !== 'understood').slice(0, 6).map((l) => l.topic),
+            lastActivityDate: langActRows[0]?.date || null,
+          },
+          practice: {
+            weeklyMinutes: pracRows.filter((p) => p.date >= new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)).reduce((a, p) => a + p.durationMinutes, 0),
+            recentSessions: pracRows.slice(0, 8).map((p) => ({
+              platform: p.platform,
+              title: p.problemTitle,
+              topic: p.topic,
+              status: p.status,
+              date: p.date,
+            })),
+            needsRevision: pracRows.filter((p) => p.status === 'needs_revision').slice(0, 6).map((p) => `${p.platform}: ${p.problemTitle}`),
+          },
+          github: {
+            connected: extIntRows.some((e) => e.provider === 'github' && e.status === 'connected'),
+            lastSyncedAt: extIntRows.find((e) => e.provider === 'github')?.lastSyncedAt?.toISOString() || null,
+            trackedRepos: ghReposRows.map((r) => ({
+              name: r.name,
+              fullName: r.fullName,
+              openIssuesCount: r.openIssuesCount,
+              openPrsCount: r.openPrsCount,
+              language: r.language,
+              lastSyncedAt: r.lastSyncedAt?.toISOString() || null,
+            })),
+            recentActivity: ghActRows.slice(0, 12).map((a) => ({
+              repoName: ghReposRows.find((r) => r.id === a.repoId)?.name || 'repo',
+              eventType: a.eventType,
+              title: a.title,
+              occurredAt: a.occurredAt.toISOString().slice(0, 10),
+            })),
+            openIssuesSample: ghIssuesRows.slice(0, 10).map((i) => ({
+              repoName: ghReposRows.find((r) => r.id === i.repoId)?.name || 'repo',
+              number: i.issueNumber,
+              title: i.title,
+            })),
+          },
+          care: {
+            todayLogs: rLogRows.map((r) => ({ domain: r.domain, slot: r.slot, status: r.status })),
+            pendingSuggestions: rFbRows.map((f) => f.suggestionText),
+          },
+        },
       },
       historyRows.slice(-6).map((h) => ({ role: h.role, content: h.content })),
     );
@@ -202,11 +277,13 @@ router.post('/plan', async (req: AuthRequest, res) => {
 
     const proposedMeals = Array.isArray(plan.proposedMeals) ? plan.proposedMeals : [];
     const proposedSkippedMeals = Array.isArray(plan.proposedSkippedMeals) ? plan.proposedSkippedMeals : [];
+    const proposedPracticeSessions = Array.isArray(plan.proposedPracticeSessions) ? plan.proposedPracticeSessions : [];
     const hasProposal =
       plan.proposedTasks.length > 0 ||
       plan.proposedSchedule.length > 0 ||
       proposedMeals.length > 0 ||
-      proposedSkippedMeals.length > 0;
+      proposedSkippedMeals.length > 0 ||
+      proposedPracticeSessions.length > 0;
     const [assistantMsg] = await db
       .insert(aiConversations)
       .values({
@@ -222,6 +299,7 @@ router.post('/plan', async (req: AuthRequest, res) => {
           suggestedMinimumMode: plan.suggestedMinimumMode,
           proposedMeals,
           proposedSkippedMeals,
+          proposedPracticeSessions,
         },
         approvalStatus: hasProposal ? 'pending' : 'none',
       })
@@ -261,6 +339,7 @@ router.post('/approve-plan/:messageId', async (req: AuthRequest, res) => {
       items?: Array<Record<string, unknown>>;
       proposedMeals?: Array<Record<string, unknown>>;
       proposedSkippedMeals?: Array<Record<string, unknown>>;
+      proposedPracticeSessions?: Array<Record<string, unknown>>;
     } | null;
     const proposedEvents = Array.isArray(req.body?.selectedEvents)
       ? req.body.selectedEvents
@@ -276,6 +355,11 @@ router.post('/approve-plan/:messageId', async (req: AuthRequest, res) => {
       ? req.body.selectedSkippedMeals
       : Array.isArray(schedulePayload?.proposedSkippedMeals)
         ? schedulePayload.proposedSkippedMeals
+        : [];
+    const proposedPracticeSessions = Array.isArray(req.body?.selectedPracticeSessions)
+      ? req.body.selectedPracticeSessions
+      : Array.isArray(schedulePayload?.proposedPracticeSessions)
+        ? schedulePayload.proposedPracticeSessions
         : [];
 
     const createdTasks = [];
@@ -411,12 +495,41 @@ router.post('/approve-plan/:messageId', async (req: AuthRequest, res) => {
       createdSkippedMeals.push(row);
     }
 
+    const createdPracticeSessions = [];
+    if (proposedPracticeSessions.length > 0) {
+      const userTracks = await db.select().from(skillTracks).where(eq(skillTracks.userId, uid));
+      const dsaTrack = userTracks.find((t) => t.name.toLowerCase().includes('dsa')) || userTracks[0];
+      if (dsaTrack) {
+        for (const ps of proposedPracticeSessions.slice(0, 10)) {
+          if (!ps?.problemTitle) continue;
+          const [row] = await db
+            .insert(practiceSessions)
+            .values({
+              id: genId('ps'),
+              userId: uid,
+              trackId: dsaTrack.id,
+              platform: String(ps.platform || 'LeetCode').slice(0, 80),
+              problemTitle: String(ps.problemTitle).slice(0, 200),
+              topic: String(ps.topic || 'General').slice(0, 120),
+              difficulty: String(ps.difficulty || 'medium').slice(0, 30),
+              status: ['solved', 'attempted', 'needs_revision', 'completed'].includes(String(ps.status || '')) ? String(ps.status) : 'solved',
+              durationMinutes: Math.max(5, Math.min(480, Math.round(Number(ps.durationMinutes || 30)))),
+              date: /^\d{4}-\d{2}-\d{2}$/.test(String(ps.date || '')) ? String(ps.date) : new Date().toISOString().slice(0, 10),
+              notes: 'Confirmed from AI Planner',
+              source: 'ai_planner',
+            })
+            .returning();
+          createdPracticeSessions.push(row);
+        }
+      }
+    }
+
     await db
       .update(aiConversations)
       .set({ approvalStatus: 'approved' })
       .where(and(eq(aiConversations.id, messageId), eq(aiConversations.userId, uid)));
 
-    res.json({ ok: true, createdTasks, createdEvents, createdMeals, createdSkippedMeals });
+    res.json({ ok: true, createdTasks, createdEvents, createdMeals, createdSkippedMeals, createdPracticeSessions });
   } catch (err) {
     console.error('Approve AI plan error:', err);
     res.status(500).json({ error: 'Failed to save approved plan.' });
@@ -570,12 +683,25 @@ router.post('/confirm-timetable', async (req: AuthRequest, res) => {
 
 router.post('/language-practice', async (req: AuthRequest, res) => {
   try {
+    const uid = req.user!.uid;
     const language = req.body?.language === 'French' ? 'French' : 'Tamil';
     const level = String(req.body?.level || 'Beginner (A1)').slice(0, 40);
     const skill = String(req.body?.skill || 'phrases').slice(0, 40);
     const topic = String(req.body?.topic || 'daily conversation').slice(0, 120);
-    const exercise = await aiProvider.generateLanguagePractice(language, level, skill, topic);
-    res.json({ exercise });
+    let weakTopics: string[] = [];
+    if (language === 'French') {
+      const logs = await db
+        .select()
+        .from(languageActivityLogs)
+        .where(and(eq(languageActivityLogs.userId, uid), eq(languageActivityLogs.language, 'French')))
+        .orderBy(desc(languageActivityLogs.date))
+        .limit(25);
+      weakTopics = Array.from(
+        new Set(logs.filter((l) => l.masteryStatus === 'needs_revision' || l.masteryStatus === 'difficult').map((l) => l.topic)),
+      ).slice(0, 8);
+    }
+    const exercise = await aiProvider.generateLanguagePractice(language, level, skill, topic, weakTopics);
+    res.json({ exercise, weakTopicsUsed: weakTopics });
   } catch (err) {
     sendAiError(res, err);
   }

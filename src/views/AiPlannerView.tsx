@@ -48,6 +48,16 @@ interface ProposedSkippedMeal {
   reason: string;
 }
 
+interface ProposedPracticeSession {
+  platform: string;
+  problemTitle: string;
+  topic: string;
+  difficulty?: string;
+  status: string;
+  durationMinutes: number;
+  date: string;
+}
+
 interface ConversationMsg {
   id: string;
   role: 'user' | 'assistant';
@@ -60,6 +70,7 @@ interface ConversationMsg {
     suggestedMinimumMode?: boolean;
     proposedMeals?: ProposedMeal[];
     proposedSkippedMeals?: ProposedSkippedMeal[];
+    proposedPracticeSessions?: ProposedPracticeSession[];
   } | null;
   approvalStatus: 'none' | 'pending' | 'approved' | 'dismissed';
   createdAt: string;
@@ -68,11 +79,13 @@ interface ConversationMsg {
 const STARTER_PROMPTS = [
   'I have two assignments, need to practise DSA, wash my hair and work on my project. Plan the rest of my day.',
   'I missed my morning routine and feel overwhelmed. Help me adjust today realistically.',
+  'Solved 2 LeetCode DP problems for 50 minutes.',
+  'Give me a quick French quiz focused on my weak topics.',
+  'Summarise my tracked GitHub repositories and pending issues.',
+  'How are my yoga and self-care routines going this week?',
   'What can I eat from today’s mess menu?',
   'Log my breakfast. I had poha and milk.',
-  'I skipped lunch.',
   'How much protein have I consumed?',
-  'Suggest dinner based on what I ate today.',
   'Show my weekly nutrition report.',
 ];
 
@@ -144,6 +157,7 @@ export const AiPlannerView: React.FC = () => {
           selectedEvents: msg.proposedSchedule?.items || [],
           selectedMeals: msg.proposedSchedule?.proposedMeals || [],
           selectedSkippedMeals: msg.proposedSchedule?.proposedSkippedMeals || [],
+          selectedPracticeSessions: msg.proposedSchedule?.proposedPracticeSessions || [],
         }),
       });
       if (!res.ok) throw new Error();
@@ -233,7 +247,8 @@ export const AiPlannerView: React.FC = () => {
                 ((m.proposedTasks?.length ?? 0) > 0 ||
                   (m.proposedSchedule?.items?.length ?? 0) > 0 ||
                   (m.proposedSchedule?.proposedMeals?.length ?? 0) > 0 ||
-                  (m.proposedSchedule?.proposedSkippedMeals?.length ?? 0) > 0) && (
+                  (m.proposedSchedule?.proposedSkippedMeals?.length ?? 0) > 0 ||
+                  (m.proposedSchedule?.proposedPracticeSessions?.length ?? 0) > 0) && (
                 <div className="rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-4 max-w-2xl space-y-4">
                   {(m.proposedTasks?.length ?? 0) > 0 && (
                     <div>
@@ -303,6 +318,25 @@ export const AiPlannerView: React.FC = () => {
                           <li key={idx} className="py-1.5 flex items-center justify-between gap-2 text-stone-600 dark:text-stone-400">
                             <span className="capitalize">{sk.mealType.replace('_', ' ')} ({sk.date})</span>
                             <span>Reason: {sk.reason.replace('_', ' ')}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(m.proposedSchedule?.proposedPracticeSessions?.length ?? 0) > 0 && (
+                    <div>
+                      <h3 className="text-xs font-semibold text-stone-700 dark:text-stone-300 mb-2">Proposed practice log</h3>
+                      <ul className="divide-y divide-stone-100 dark:divide-stone-800 text-xs">
+                        {m.proposedSchedule!.proposedPracticeSessions!.map((ps, idx) => (
+                          <li key={idx} className="py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-medium text-stone-900 dark:text-stone-100">{ps.problemTitle}</span>
+                              <span className="text-stone-500 ml-2">{ps.platform} · {ps.topic}</span>
+                            </div>
+                            <span className="font-mono-num text-stone-500 shrink-0">
+                              {ps.durationMinutes}m · {ps.status}{ps.difficulty ? ` · ${ps.difficulty}` : ''}
+                            </span>
                           </li>
                         ))}
                       </ul>

@@ -2,12 +2,16 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import coreRoutes from './src/server/coreRoutes.ts';
 import moduleRoutes from './src/server/moduleRoutes.ts';
 import nutritionRoutes from './src/server/nutritionRoutes.ts';
+import learningRoutes from './src/server/learningRoutes.ts';
+import integrationsRoutes, { handleGitHubOAuthCallback, handleGitHubWebhook } from './src/server/integrationsRoutes.ts';
+import routinesRoutes from './src/server/routinesRoutes.ts';
 import aiRoutes from './src/server/aiRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -38,16 +42,34 @@ app.use('/api/ai', (req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '8mb' }));
+app.use(cookieParser());
+app.use(
+  express.json({
+    limit: '8mb',
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+    },
+  }),
+);
 
 // Health check
 app.get('/api/health-check', (_req, res) => {
   res.json({ ok: true });
 });
 
+// OAuth popup callback (register both with and without trailing slash)
+app.get('/auth/callback', handleGitHubOAuthCallback);
+app.get('/auth/callback/', handleGitHubOAuthCallback);
+
+// GitHub Webhook receiver (HMAC-SHA256 verified against raw body)
+app.post('/api/webhooks/github', handleGitHubWebhook);
+
 // Mount authenticated API routers
 app.use('/api', coreRoutes);
 app.use('/api', moduleRoutes);
+app.use('/api', learningRoutes);
+app.use('/api/integrations', integrationsRoutes);
+app.use('/api/routines', routinesRoutes);
 app.use('/api/nutrition', nutritionRoutes);
 app.use('/api/ai', aiRoutes);
 

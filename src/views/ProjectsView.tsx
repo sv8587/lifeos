@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ExternalLink, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
+import { GitHubIntegration } from '../components/projects/GitHubIntegration';
 
 interface Project {
   id: string;
@@ -52,7 +53,7 @@ interface Venture {
 export const ProjectsView: React.FC = () => {
   const pushToast = useAppStore((s) => s.pushToast);
   const hydrate = useAppStore((s) => s.hydrate);
-  const [tab, setTab] = useState<'projects' | 'internships' | 'freelancing' | 'ventures'>('projects');
+  const [tab, setTab] = useState<'projects' | 'github' | 'internships' | 'freelancing' | 'ventures'>('projects');
   const [projects, setProjects] = useState<Project[]>([]);
   const [jobs, setJobs] = useState<JobApp[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -107,12 +108,20 @@ export const ProjectsView: React.FC = () => {
       </div>
 
       <div className="flex flex-wrap items-center gap-1 rounded-lg bg-stone-100 dark:bg-stone-900 p-1 w-fit">
-        {(['projects', 'internships', 'freelancing', 'ventures'] as const).map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)} className={`px-3 py-1.5 rounded-md text-xs font-medium capitalize ${tab === t ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'}`}>
-            {t}
+        {([
+          ['projects', 'Projects'],
+          ['github', 'GitHub'],
+          ['internships', 'Internships'],
+          ['freelancing', 'Freelancing'],
+          ['ventures', 'Ventures'],
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setTab(id)} className={`px-3 py-1.5 rounded-md text-xs font-medium ${tab === id ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'}`}>
+            {label}
           </button>
         ))}
       </div>
+
+      {tab === 'github' && <GitHubIntegration />}
 
       {tab === 'projects' && (
         <div className="space-y-4">

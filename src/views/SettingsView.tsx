@@ -39,6 +39,12 @@ const NOTIF_CATEGORIES = [
   { key: 'Evening snacks', label: 'Evening snacks reminder' },
   { key: 'Dinner', label: 'Dinner reminder' },
   { key: 'Hydration', label: 'Hydration check-ins' },
+  { key: 'Morning skincare', label: 'Morning skincare' },
+  { key: 'Evening skincare', label: 'Evening skincare' },
+  { key: 'Hair wash', label: 'Hair wash' },
+  { key: 'Haircare', label: 'Haircare' },
+  { key: 'Yoga', label: 'Yoga' },
+  { key: 'Wind-down', label: 'Wind-down' },
 ];
 
 export const SettingsView: React.FC = () => {
@@ -585,6 +591,41 @@ export const SettingsView: React.FC = () => {
         >
           Open Health & Nutrition
         </button>
+      </div>
+
+      {/* Connected Modules Shortcut */}
+      <div className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+            Integrations & personal routines
+          </h2>
+          <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
+            Manage GitHub repository tracking, Duolingo profile linking, and skincare, haircare, and yoga routines.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveNav('projects')}
+            className="rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
+          >
+            Projects (GitHub)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveNav('languages')}
+            className="rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
+          >
+            Languages (Duolingo)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveNav('habits')}
+            className="rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
+          >
+            Habits & Care
+          </button>
+        </div>
       </div>
 
       {/* Install & Backup */}

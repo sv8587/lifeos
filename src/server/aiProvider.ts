@@ -122,6 +122,38 @@ export interface PlannerContext {
     skippedMealsToday: Array<{ mealType: string; reason: string }>;
     activeMessMenuToday: Array<{ mealType: string; dishName: string; servingInfo: string }>;
   };
+  crossModule?: {
+    french?: {
+      level: string;
+      weeklyMinutes: number;
+      duolingoConnected: boolean;
+      weakTopics: string[];
+      lastActivityDate: string | null;
+    };
+    practice?: {
+      weeklyMinutes: number;
+      recentSessions: Array<{ platform: string; title: string; topic: string; status: string; date: string }>;
+      needsRevision: string[];
+    };
+    github?: {
+      connected: boolean;
+      lastSyncedAt: string | null;
+      trackedRepos: Array<{
+        name: string;
+        fullName: string;
+        openIssuesCount: number;
+        openPrsCount: number;
+        language: string;
+        lastSyncedAt: string | null;
+      }>;
+      recentActivity: Array<{ repoName: string; eventType: string; title: string; occurredAt: string }>;
+      openIssuesSample: Array<{ repoName: string; number: number; title: string }>;
+    };
+    care?: {
+      todayLogs: Array<{ domain: string; slot: string; status: string }>;
+      pendingSuggestions: string[];
+    };
+  };
 }
 
 export interface PlannedScheduleResult {
@@ -167,6 +199,15 @@ export interface PlannedScheduleResult {
     mealType: 'breakfast' | 'lunch' | 'evening_snacks' | 'dinner';
     reason: 'busy' | 'not_hungry' | 'food_unavailable' | 'ate_earlier' | 'unwell' | 'other';
   }>;
+  proposedPracticeSessions?: Array<{
+    platform: string;
+    problemTitle: string;
+    topic: string;
+    difficulty: string;
+    status: 'solved' | 'attempted' | 'needs_revision' | 'completed';
+    durationMinutes: number;
+    date: string;
+  }>;
   suggestedMinimumMode: boolean;
 }
 
@@ -204,6 +245,13 @@ Existing pending tasks: ${JSON.stringify(ctx.pendingTasks.slice(0, 15))}
 Active goals: ${JSON.stringify(ctx.activeGoals.slice(0, 10))}
 Daily habits status: ${JSON.stringify(ctx.dailyHabits)}
 Nutrition & Mess Menu context (use ONLY actual saved items; NEVER invent mess dishes; NEVER encourage skipping meals or crash restriction; always put meal/skip logs in proposedMeals/proposedSkippedMeals for user confirmation): ${JSON.stringify(ctx.nutrition ?? null)}
+Cross-module context (French/Duolingo, Career/Practice, GitHub synced repos/activity, Skincare/Haircare/Yoga). STRICT RULES:
+- Use ONLY real synced/stored data below. Flag stale/missing data honestly.
+- NEVER invent Duolingo streaks, XP, lessons, or GitHub commits/issues/PRs.
+- For natural-language coding practice logs (e.g., "Solved 2 LeetCode DP problems for 50 minutes"), extract them into proposedPracticeSessions for user confirmation before saving.
+- For GitHub questions, summarize ONLY trackedRepos/recentActivity/openIssuesSample. NEVER claim you pushed commits, closed issues, or merged PRs.
+- For skincare/haircare/yoga, never prescribe active medications; advise a dermatologist for persistent irritation.
+Cross-module data: ${JSON.stringify(ctx.crossModule ?? null)}
 Recent conversation: ${JSON.stringify(history.slice(-6))}`;
 
     try {
@@ -294,6 +342,22 @@ Recent conversation: ${JSON.stringify(history.slice(-6))}`;
                     reason: { type: 'string', enum: ['busy', 'not_hungry', 'food_unavailable', 'ate_earlier', 'unwell', 'other'] },
                   },
                   required: ['date', 'mealType', 'reason'],
+                },
+              },
+              proposedPracticeSessions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    platform: { type: 'string' },
+                    problemTitle: { type: 'string' },
+                    topic: { type: 'string' },
+                    difficulty: { type: 'string' },
+                    status: { type: 'string', enum: ['solved', 'attempted', 'needs_revision', 'completed'] },
+                    durationMinutes: { type: 'integer' },
+                    date: { type: 'string' },
+                  },
+                  required: ['platform', 'problemTitle', 'topic', 'status', 'durationMinutes', 'date'],
                 },
               },
             },
@@ -422,12 +486,22 @@ Never invent classes that are not present in the source.`;
     }
   },
 
-  async generateLanguagePractice(language: string, level: string, focusSkill: string, topic: string) {
+  async generateLanguagePractice(
+    language: string,
+    level: string,
+    focusSkill: string,
+    topic: string,
+    weakTopics: string[] = [],
+  ) {
     const client = getClient();
+    const weakNote =
+      weakTopics.length > 0
+        ? `User's logged areas needing revision: ${weakTopics.join(', ')}. Prioritize practical revision on these where relevant.`
+        : '';
     try {
       const interaction = await client.interactions.create({
         model: DEFAULT_MODEL,
-        system_instruction: `Generate a concise, practical ${language} learning exercise for a ${level} learner focused on ${focusSkill}. Always remind the user that AI-generated pronunciation guides and translations may have nuances worth double-checking with a native speaker or dictionary.`,
+        system_instruction: `Generate a concise, practical ${language} learning exercise for a ${level} learner focused on ${focusSkill}. ${weakNote} Adapt difficulty naturally to ${level}. NEVER invent Duolingo streaks, XP, or lessons completed. Always remind the user that AI-generated pronunciation guides and translations may have nuances worth double-checking with a native speaker or dictionary.`,
         input: `Topic: ${topic || 'everyday conversation'}`,
         store: false,
         response_format: {

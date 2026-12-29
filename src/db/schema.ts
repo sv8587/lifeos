@@ -1474,3 +1474,533 @@ export const savedMeals = pgTable(
   (table) => [index('saved_meals_user_idx').on(table.userId)],
 );
 
+// ---------------------------------------------------------------------------
+// External Integrations (GitHub & Duolingo)
+// ---------------------------------------------------------------------------
+
+export const externalIntegrations = pgTable(
+  'external_integrations',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(), // github, duolingo
+    accountUsername: text('account_username').notNull().default(''),
+    profileUrl: text('profile_url').notNull().default(''),
+    avatarUrl: text('avatar_url').notNull().default(''),
+    status: text('status').notNull().default('disconnected'), // connected, disconnected, error, needs_reconnect
+    scopes: text('scopes').notNull().default(''),
+    encryptedAccessToken: text('encrypted_access_token'),
+    tokenIv: text('token_iv'),
+    tokenTag: text('token_tag'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    lastSyncedAt: timestamp('last_synced_at'),
+    lastSyncStatus: text('last_sync_status').notNull().default('never'), // never, success, partial, failed
+    lastSyncError: text('last_sync_error').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('external_integrations_user_provider_idx').on(table.userId, table.provider)],
+);
+
+export const integrationSyncLogs = pgTable(
+  'integration_sync_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(), // github, duolingo
+    status: text('status').notNull().default('success'), // success, partial, failed
+    summary: text('summary').notNull().default(''),
+    itemsSynced: integer('items_synced').notNull().default(0),
+    errorMessage: text('error_message').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('integration_sync_logs_user_idx').on(table.userId, table.provider)],
+);
+
+// ---------------------------------------------------------------------------
+// Module 1: French & Duolingo Activity Logs
+// ---------------------------------------------------------------------------
+
+export const languageActivityLogs = pgTable(
+  'language_activity_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => languageTracks.id, { onDelete: 'cascade' }),
+    language: text('language').notNull().default('French'),
+    activityType: text('activity_type').notNull().default('duolingo_lesson'), // duolingo_lesson, vocabulary, grammar, listening, speaking, reading, writing
+    source: text('source').notNull().default('other'), // duolingo, other
+    topic: text('topic').notNull().default(''),
+    durationMinutes: integer('duration_minutes').notNull().default(15),
+    date: text('date').notNull(),
+    masteryStatus: text('mastery_status').notNull().default('understood'), // understood, needs_revision, difficult
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('language_activity_logs_user_track_idx').on(table.userId, table.trackId, table.date)],
+);
+
+// ---------------------------------------------------------------------------
+// Module 2: Career & Skills Direct Learning Resource Hub & Practice Logger
+// ---------------------------------------------------------------------------
+
+export const platformResources = pgTable(
+  'platform_resources',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => skillTracks.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    platform: text('platform').notNull().default(''),
+    url: text('url').notNull(),
+    category: text('category').notNull().default(''),
+    topic: text('topic').notNull().default(''),
+    difficulty: text('difficulty').notNull().default('beginner'), // beginner, intermediate, advanced, mixed
+    resourceType: text('resource_type').notNull().default('practice_platform'), // practice_platform, documentation, course, tutorial, project, certification, reference_guide
+    estimatedMinutes: integer('estimated_minutes'),
+    status: text('status').notNull().default('not_started'), // not_started, in_progress, completed, bookmarked
+    notes: text('notes').notNull().default(''),
+    lastAccessedAt: timestamp('last_accessed_at'),
+    isBookmarked: boolean('is_bookmarked').notNull().default(false),
+    isPreloaded: boolean('is_preloaded').notNull().default(false),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('platform_resources_user_track_idx').on(table.userId, table.trackId),
+    index('platform_resources_user_cat_idx').on(table.userId, table.category),
+  ],
+);
+
+export const practiceSessions = pgTable(
+  'practice_sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => skillTracks.id, { onDelete: 'cascade' }),
+    platform: text('platform').notNull().default('LeetCode'),
+    problemTitle: text('problem_title').notNull(),
+    problemUrl: text('problem_url').notNull().default(''),
+    topic: text('topic').notNull().default('General'),
+    difficulty: text('difficulty').notNull().default('medium'), // easy, medium, hard, beginner, intermediate, advanced
+    status: text('status').notNull().default('solved'), // solved, attempted, reviewed, needs_revision, completed
+    durationMinutes: integer('duration_minutes').notNull().default(30),
+    attempts: integer('attempts').notNull().default(1),
+    rating: text('rating').notNull().default(''),
+    revisitDate: text('revisit_date'),
+    notes: text('notes').notNull().default(''),
+    date: text('date').notNull(),
+    source: text('source').notNull().default('manual'), // manual, csv_import, ai_planner
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('practice_sessions_user_track_idx').on(table.userId, table.trackId, table.date)],
+);
+
+// ---------------------------------------------------------------------------
+// Module 3: GitHub Repositories, Activity, Issues, PRs & Task Links
+// ---------------------------------------------------------------------------
+
+export const githubRepositories = pgTable(
+  'github_repositories',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    githubRepoId: text('github_repo_id').notNull(),
+    name: text('name').notNull(),
+    fullName: text('full_name').notNull(),
+    ownerLogin: text('owner_login').notNull(),
+    description: text('description').notNull().default(''),
+    language: text('language').notNull().default(''),
+    isPrivate: boolean('is_private').notNull().default(false),
+    isArchived: boolean('is_archived').notNull().default(false),
+    isTracked: boolean('is_tracked').notNull().default(false),
+    defaultBranch: text('default_branch').notNull().default('main'),
+    starsCount: integer('stars_count').notNull().default(0),
+    forksCount: integer('forks_count').notNull().default(0),
+    openIssuesCount: integer('open_issues_count').notNull().default(0),
+    openPrsCount: integer('open_prs_count').notNull().default(0),
+    url: text('url').notNull(),
+    pushedAt: timestamp('pushed_at'),
+    githubUpdatedAt: timestamp('github_updated_at'),
+    lastSyncedAt: timestamp('last_synced_at'),
+    syncCursor: text('sync_cursor').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('github_repos_user_ghid_idx').on(table.userId, table.githubRepoId),
+    index('github_repos_user_tracked_idx').on(table.userId, table.isTracked),
+  ],
+);
+
+export const githubRepositoryActivity = pgTable(
+  'github_repository_activity',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    repoId: text('repo_id')
+      .notNull()
+      .references(() => githubRepositories.id, { onDelete: 'cascade' }),
+    eventType: text('event_type').notNull(), // commit, pr_opened, pr_merged, pr_closed, issue_opened, issue_closed, release, milestone
+    externalId: text('external_id').notNull(),
+    title: text('title').notNull(),
+    author: text('author').notNull().default(''),
+    url: text('url').notNull().default(''),
+    state: text('state').notNull().default(''),
+    provenance: text('provenance').notNull().default('github_confirmed'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    occurredAt: timestamp('occurred_at').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('github_activity_unique_idx').on(table.repoId, table.eventType, table.externalId),
+    index('github_activity_user_time_idx').on(table.userId, table.occurredAt),
+  ],
+);
+
+export const githubLinkedIssues = pgTable(
+  'github_linked_issues',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    repoId: text('repo_id')
+      .notNull()
+      .references(() => githubRepositories.id, { onDelete: 'cascade' }),
+    issueNumber: integer('issue_number').notNull(),
+    title: text('title').notNull(),
+    state: text('state').notNull().default('open'), // open, closed
+    labels: jsonb('labels').$type<string[]>().notNull().default([]),
+    assignee: text('assignee').notNull().default(''),
+    url: text('url').notNull(),
+    milestoneTitle: text('milestone_title').notNull().default(''),
+    githubUpdatedAt: timestamp('github_updated_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('github_issues_repo_num_idx').on(table.repoId, table.issueNumber)],
+);
+
+export const githubLinkedPullRequests = pgTable(
+  'github_linked_pull_requests',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    repoId: text('repo_id')
+      .notNull()
+      .references(() => githubRepositories.id, { onDelete: 'cascade' }),
+    prNumber: integer('pr_number').notNull(),
+    title: text('title').notNull(),
+    state: text('state').notNull().default('open'), // open, closed, merged
+    draft: boolean('draft').notNull().default(false),
+    author: text('author').notNull().default(''),
+    headRef: text('head_ref').notNull().default(''),
+    baseRef: text('base_ref').notNull().default('main'),
+    url: text('url').notNull(),
+    mergedAt: timestamp('merged_at'),
+    githubUpdatedAt: timestamp('github_updated_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('github_prs_repo_num_idx').on(table.repoId, table.prNumber)],
+);
+
+export const githubTaskLinks = pgTable(
+  'github_task_links',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    repoId: text('repo_id')
+      .notNull()
+      .references(() => githubRepositories.id, { onDelete: 'cascade' }),
+    linkType: text('link_type').notNull().default('repo'), // repo, issue, pr, commit, milestone
+    externalRef: text('external_ref').notNull().default(''),
+    externalTitle: text('external_title').notNull().default(''),
+    externalUrl: text('external_url').notNull().default(''),
+    externalState: text('external_state').notNull().default('open'),
+    suggestedStatus: text('suggested_status').notNull().default(''),
+    suggestionConfirmed: boolean('suggestion_confirmed').notNull().default(false),
+    provenance: text('provenance').notNull().default('lifeos_manual'), // lifeos_manual, github_confirmed
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('github_task_links_user_repo_idx').on(table.userId, table.repoId)],
+);
+
+// ---------------------------------------------------------------------------
+// Module 4: Habits & Care — Skincare, Haircare & Yoga Routines
+// ---------------------------------------------------------------------------
+
+export const skincareProfiles = pgTable('skincare_profiles', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  skinType: text('skin_type').notNull().default('unsure'),
+  concerns: jsonb('concerns').$type<string[]>().notNull().default([]),
+  sensitivity: text('sensitivity').notNull().default('normal'),
+  preferredBudget: text('preferred_budget').notNull().default('student'),
+  climate: text('climate').notNull().default('humid'),
+  timeMorningMinutes: integer('time_morning_minutes').notNull().default(5),
+  timeEveningMinutes: integer('time_evening_minutes').notNull().default(7),
+  currentProducts: text('current_products').notNull().default(''),
+  goals: text('goals').notNull().default(''),
+  avoidedIngredients: jsonb('avoided_ingredients').$type<string[]>().notNull().default([]),
+  onboardingSkipped: boolean('onboarding_skipped').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const skincareProducts = pgTable(
+  'skincare_products',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    brand: text('brand').notNull().default(''),
+    name: text('name').notNull(),
+    category: text('category').notNull().default('cleanser'), // cleanser, moisturizer, sunscreen, treatment, lip_care, other
+    keyIngredients: text('key_ingredients').notNull().default(''),
+    slot: text('slot').notNull().default('both'), // morning, evening, both
+    frequency: text('frequency').notNull().default('daily'),
+    purchaseDate: text('purchase_date'),
+    expiryDate: text('expiry_date'),
+    startedDate: text('started_date'),
+    status: text('status').notNull().default('active'), // active, paused, finished, irritating
+    feedback: text('feedback').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('skincare_products_user_idx').on(table.userId)],
+);
+
+export const skincareRoutines = pgTable(
+  'skincare_routines',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    slot: text('slot').notNull().default('morning'), // morning, evening
+    stepOrder: integer('step_order').notNull().default(1),
+    stepName: text('step_name').notNull(),
+    productId: text('product_id').references(() => skincareProducts.id, { onDelete: 'set null' }),
+    frequencyDays: jsonb('frequency_days').$type<number[]>().notNull().default([0, 1, 2, 3, 4, 5, 6]),
+    isMinimumStep: boolean('is_minimum_step').notNull().default(false),
+    notes: text('notes').notNull().default(''),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('skincare_routines_user_slot_idx').on(table.userId, table.slot)],
+);
+
+export const haircareProfiles = pgTable('haircare_profiles', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  hairType: text('hair_type').notNull().default('unsure'),
+  scalpType: text('scalp_type').notNull().default('normal'),
+  porosity: text('porosity').notNull().default('unknown'),
+  concerns: jsonb('concerns').$type<string[]>().notNull().default([]),
+  washFrequencyPerWeek: integer('wash_frequency_per_week').notNull().default(2),
+  stylingHabits: text('styling_habits').notNull().default(''),
+  preferredBudget: text('preferred_budget').notNull().default('student'),
+  avoidedIngredients: jsonb('avoided_ingredients').$type<string[]>().notNull().default([]),
+  onboardingSkipped: boolean('onboarding_skipped').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const haircareProducts = pgTable(
+  'haircare_products',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    brand: text('brand').notNull().default(''),
+    name: text('name').notNull(),
+    category: text('category').notNull().default('shampoo'), // shampoo, conditioner, mask, oil, serum, leave_in, scalp_care, other
+    keyIngredients: text('key_ingredients').notNull().default(''),
+    frequency: text('frequency').notNull().default('weekly'),
+    purchaseDate: text('purchase_date'),
+    expiryDate: text('expiry_date'),
+    startedDate: text('started_date'),
+    status: text('status').notNull().default('active'), // active, paused, finished, irritating
+    feedback: text('feedback').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('haircare_products_user_idx').on(table.userId)],
+);
+
+export const haircareRoutines = pgTable(
+  'haircare_routines',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    weekday: integer('weekday').notNull().default(0), // 0=Sun..6=Sat
+    stepOrder: integer('step_order').notNull().default(1),
+    stepName: text('step_name').notNull(),
+    activityType: text('activity_type').notNull().default('wash'), // wash, oil, mask, condition, scalp_care, rest, trim_check
+    productId: text('product_id').references(() => haircareProducts.id, { onDelete: 'set null' }),
+    isMinimumStep: boolean('is_minimum_step').notNull().default(false),
+    notes: text('notes').notNull().default(''),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('haircare_routines_user_day_idx').on(table.userId, table.weekday)],
+);
+
+export const yogaProgrammes = pgTable(
+  'yoga_programmes',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    name: text('name').notNull().default('7-Day Balanced Yoga'),
+    experienceLevel: text('experience_level').notNull().default('beginner'), // beginner, intermediate, gentle
+    goals: jsonb('goals').$type<string[]>().notNull().default([]),
+    availableMinutesPerDay: integer('available_minutes_per_day').notNull().default(20),
+    physicalLimitations: text('physical_limitations').notNull().default(''),
+    preferredTime: text('preferred_time').notNull().default('morning'),
+    isActive: boolean('is_active').notNull().default(true),
+    onboardingSkipped: boolean('onboarding_skipped').notNull().default(false),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('yoga_programmes_user_idx').on(table.userId)],
+);
+
+export const yogaSessions = pgTable(
+  'yoga_sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    programmeId: text('programme_id')
+      .notNull()
+      .references(() => yogaProgrammes.id, { onDelete: 'cascade' }),
+    weekday: integer('weekday').notNull(), // 0=Sun..6=Sat
+    title: text('title').notNull(),
+    focus: text('focus').notNull().default(''),
+    durationMinutes: integer('duration_minutes').notNull().default(20),
+    minimumDurationMinutes: integer('minimum_duration_minutes').notNull().default(7),
+    intensity: text('intensity').notNull().default('gentle'), // gentle, moderate, active
+    poses: jsonb('poses')
+      .$type<
+        Array<{
+          id: string;
+          name: string;
+          durationSeconds: number;
+          instructions: string;
+          beginnerMod: string;
+          safetyNote: string;
+          skipped?: boolean;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('yoga_sessions_prog_day_idx').on(table.programmeId, table.weekday)],
+);
+
+export const routineLogs = pgTable(
+  'routine_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(), // skincare, haircare, yoga
+    slot: text('slot').notNull().default('daily'), // morning, evening, weekly, daily
+    date: text('date').notNull(),
+    status: text('status').notNull().default('completed'), // completed, minimum, skipped, product_unavailable, irritated, adjusted
+    durationMinutes: integer('duration_minutes'),
+    skippedPoses: jsonb('skipped_poses').$type<string[]>().notNull().default([]),
+    productIdsUsed: jsonb('product_ids_used').$type<string[]>().notNull().default([]),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('routine_logs_user_domain_date_idx').on(table.userId, table.domain, table.date)],
+);
+
+export const routineFeedback = pgTable(
+  'routine_feedback',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(), // skincare, haircare, yoga
+    relatedProductId: text('related_product_id'),
+    feedbackType: text('feedback_type').notNull(), // irritation, helpful, too_long, missed_pattern, repetitive, wash_frequency_change, busy_day_mode
+    message: text('message').notNull(),
+    suggestionText: text('suggestion_text').notNull().default(''),
+    proposedChange: jsonb('proposed_change').$type<Record<string, unknown>>().notNull().default({}),
+    status: text('status').notNull().default('pending'), // pending, approved, dismissed
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    resolvedAt: timestamp('resolved_at'),
+  },
+  (table) => [index('routine_feedback_user_status_idx').on(table.userId, table.status)],
+);
+
+export const routineTemplates = pgTable(
+  'routine_templates',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(), // skincare, haircare, yoga
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    isActive: boolean('is_active').notNull().default(false),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('routine_templates_user_idx').on(table.userId)],
+);
+
+
