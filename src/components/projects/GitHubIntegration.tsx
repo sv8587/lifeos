@@ -122,7 +122,7 @@ export const GitHubIntegration: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not start GitHub sign-in');
-      const popup = window.open(data.url, 'github_oauth', 'width=560,height=700,noopener=no');
+      const popup = window.open(data.url, 'github_oauth', 'width=560,height=700');
       if (!popup) {
         setConnecting(false);
         pushToast('Popup was blocked by the browser. Allow popups to connect GitHub.', 'error');

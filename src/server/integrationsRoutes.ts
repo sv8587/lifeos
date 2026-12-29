@@ -102,27 +102,30 @@ async function getDecryptedGitHubToken(userId: string): Promise<{ integration: t
 // Public OAuth Callback Handler (mounted at /auth/callback and /auth/callback/ in server.ts)
 // ---------------------------------------------------------------------------
 
-function popupHtml(payload: { ok: boolean; provider: string; error?: string; username?: string }) {
+function popupHtml(payload: { ok: boolean; provider: string; error?: string; username?: string }, targetOrigin?: string) {
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const safeOriginJson = JSON.stringify(targetOrigin || '').replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="en">
-  <head><meta charset="utf-8" /><title>Connecting GitHub — LifeOS</title>
-  <style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;padding:24px;text-align:center;} .card{background:#1b1821;border:1px solid #352c45;border-radius:14px;padding:24px;max-width:380px;}</style>
+  <head><meta charset="utf-8" /><title>${payload.ok ? 'GitHub Connected' : 'Connection Failed'} — LifeOS</title>
+  <style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;padding:24px;text-align:center;} .card{background:#1b1821;border:1px solid #352c45;border-radius:14px;padding:24px;max-width:380px;} button{margin-top:8px;background:#7e22ce;color:#fff;border:0;border-radius:8px;padding:8px 16px;font-size:13px;cursor:pointer;}</style>
   </head>
   <body>
     <div class="card">
       <h2 style="margin:0 0 8px;font-size:18px;">${payload.ok ? 'GitHub Connected' : 'Connection Failed'}</h2>
-      <p style="margin:0 0 12px;font-size:13px;color:#b8b2c4;">${payload.ok ? `Connected as @${(payload.username || '').replace(/[<>&"]/g, '')}. You can close this window.` : (payload.error || 'Could not complete authorization.').replace(/[<>&"]/g, '')}</p>
+      <p style="margin:0 0 12px;font-size:13px;color:#b8b2c4;">${payload.ok ? `Connected as @${(payload.username || '').replace(/[<>&"]/g, '')}. This window will close automatically.` : (payload.error || 'Could not complete authorization.').replace(/[<>&"]/g, '')}</p>
+      <button type="button" onclick="window.close()">Close window</button>
     </div>
     <script>
       (function () {
         var msg = Object.assign({ type: 'LIFEOS_OAUTH_RESULT' }, ${safeJson});
+        var expectedOrigin = ${safeOriginJson} || window.location.origin;
         try {
           if (window.opener && !window.opener.closed) {
-            window.opener.postMessage(msg, window.location.origin);
+            window.opener.postMessage(msg, expectedOrigin);
           }
         } catch (e) {}
-        setTimeout(function () { try { window.close(); } catch (e) {} }, 900);
+        setTimeout(function () { try { window.close(); } catch (e) {} }, 600);
       })();
     </script>
   </body>
@@ -130,6 +133,11 @@ function popupHtml(payload: { ok: boolean; provider: string; error?: string; use
 }
 
 export async function handleGitHubOAuthCallback(req: Request, res: Response) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+
   const code = typeof req.query['code'] === 'string' ? req.query['code'] : '';
   const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
   const oauthErr = typeof req.query['error'] === 'string' ? req.query['error'] : '';
@@ -141,16 +149,22 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
     sameSite: 'none' as const,
     path: '/',
   };
+  let targetOrigin = '';
+  try {
+    targetOrigin = new URL(getAppBaseUrl()).origin;
+  } catch {
+    targetOrigin = '';
+  }
 
   if (oauthErr) {
     res.clearCookie('oauth_state_nonce', cookieAttrs);
     console.warn('[oauth:github] callback denied by provider', { hasCode: Boolean(code), hasState: Boolean(state) });
-    res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Authorization was cancelled or denied.' }));
+    res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Authorization was cancelled or denied.' }, targetOrigin));
     return;
   }
   if (!code || !state) {
     console.warn('[oauth:github] callback missing query params', { hasCode: Boolean(code), hasState: Boolean(state), hasNonceCookie: Boolean(nonceCookie) });
-    res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Missing authorization code or state.' }));
+    res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Missing authorization code or state.' }, targetOrigin));
     return;
   }
 
@@ -159,7 +173,7 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
     pending = await consumeOAuthState(state, nonceCookie, 'github');
   } catch (err) {
     console.error('[oauth:github] state lookup error', err);
-    res.status(500).send(popupHtml({ ok: false, provider: 'github', error: 'Could not verify OAuth state. Please try again.' }));
+    res.status(500).send(popupHtml({ ok: false, provider: 'github', error: 'Could not verify OAuth state. Please try again.' }, targetOrigin));
     return;
   }
 
@@ -180,7 +194,7 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
         : pending.reason === 'state_expired'
           ? 'OAuth session expired. Please try connecting GitHub again.'
           : 'Invalid or expired OAuth state. Please try connecting again.';
-    res.status(400).send(popupHtml({ ok: false, provider: 'github', error: friendlyError }));
+    res.status(400).send(popupHtml({ ok: false, provider: 'github', error: friendlyError }, targetOrigin));
     return;
   }
 
@@ -189,6 +203,11 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
   const clientId = process.env['GITHUB_CLIENT_ID']?.trim() || '';
   const clientSecret = process.env['GITHUB_CLIENT_SECRET']?.trim() || '';
   const redirectUri = pending.redirectUri || `${getAppBaseUrl()}/auth/callback`;
+  try {
+    targetOrigin = new URL(redirectUri).origin;
+  } catch {
+    // keep previously resolved origin
+  }
 
   try {
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
@@ -201,15 +220,22 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
         redirect_uri: redirectUri,
       }),
     });
-    const tokenJson = (await tokenRes.json()) as { access_token?: string; scope?: string; error_description?: string; error?: string };
+    const rawTokenText = await tokenRes.text();
+    let tokenJson: { access_token?: string; scope?: string; error_description?: string; error?: string } = {};
+    try {
+      tokenJson = JSON.parse(rawTokenText);
+    } catch {
+      res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Unexpected response from GitHub during token exchange.' }, targetOrigin));
+      return;
+    }
     if (!tokenRes.ok || !tokenJson.access_token) {
-      res.status(400).send(popupHtml({ ok: false, provider: 'github', error: tokenJson.error_description || tokenJson.error || 'Token exchange failed.' }));
+      res.status(400).send(popupHtml({ ok: false, provider: 'github', error: tokenJson.error_description || tokenJson.error || 'Token exchange failed.' }, targetOrigin));
       return;
     }
 
     const userResp = await githubFetch('https://api.github.com/user', tokenJson.access_token);
     if (!userResp.ok || !userResp.data) {
-      res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Could not read GitHub profile.' }));
+      res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Could not read GitHub profile.' }, targetOrigin));
       return;
     }
     const ghUser = userResp.data as { login?: string; html_url?: string; avatar_url?: string; public_repos?: number };
@@ -250,10 +276,10 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
         },
       });
 
-    res.send(popupHtml({ ok: true, provider: 'github', username: ghUser.login || '' }));
+    res.send(popupHtml({ ok: true, provider: 'github', username: ghUser.login || '' }, targetOrigin));
   } catch (err) {
-    console.error('GitHub OAuth callback error:', err);
-    res.status(500).send(popupHtml({ ok: false, provider: 'github', error: 'Unexpected error while linking GitHub.' }));
+    console.error('[oauth:github] callback exchange error', err instanceof Error ? err.message : 'unknown');
+    res.status(500).send(popupHtml({ ok: false, provider: 'github', error: 'Unexpected error while linking GitHub.' }, targetOrigin));
   }
 }
 
