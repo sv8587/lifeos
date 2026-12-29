@@ -2,7 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 export interface SyncOp {
   opId: string;
-  entityType: 'task';
+  entityType: 'task' | 'meal_log' | 'skipped_meal' | 'hydration_log';
   entityId: string;
   method: 'UPSERT' | 'DELETE';
   payload?: Record<string, unknown>;

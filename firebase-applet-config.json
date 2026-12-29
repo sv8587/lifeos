@@ -3,6 +3,7 @@
   "appId": "1:183802027693:web:804c811177d4d7ebd83024",
   "apiKey": "AIzaSyCVK0yP0t7zfqmjS6PayI8ZW_lIQt4nmng",
   "authDomain": "soy-antonym-vtpdm.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-lifeos-c4abd9c0-c49c-495b-b121-8c36f4a1dcf7",
   "storageBucket": "soy-antonym-vtpdm.firebasestorage.app",
   "messagingSenderId": "183802027693",
   "measurementId": "",

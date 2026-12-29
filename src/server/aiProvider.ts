@@ -106,6 +106,22 @@ export interface PlannerContext {
   pendingTasks: Array<{ title: string; category: string; priority: string; deadline?: string | null; estimatedMinutes?: number | null }>;
   activeGoals: string[];
   dailyHabits: Array<{ title: string; normalVersion: string; minimumVersion: string; doneToday: boolean }>;
+  nutrition?: {
+    hasTargets: boolean;
+    caloriesTarget?: number | null;
+    proteinTargetG?: number | null;
+    fibreTargetG?: number | null;
+    waterTargetMl?: number | null;
+    dietaryPreference?: string;
+    allergies?: string[];
+    consumedCalories: number;
+    consumedProteinG: number;
+    consumedFibreG: number;
+    waterMl: number;
+    loggedMealsToday: Array<{ mealType: string; source: string; calories: number; items: string[] }>;
+    skippedMealsToday: Array<{ mealType: string; reason: string }>;
+    activeMessMenuToday: Array<{ mealType: string; dishName: string; servingInfo: string }>;
+  };
 }
 
 export interface PlannedScheduleResult {
@@ -129,6 +145,27 @@ export interface PlannedScheduleResult {
     startTime: string;
     endTime: string;
     reason: string;
+  }>;
+  proposedMeals?: Array<{
+    date: string;
+    mealType: 'breakfast' | 'lunch' | 'evening_snacks' | 'dinner';
+    source: 'mess' | 'outside' | 'home';
+    items: Array<{
+      itemName: string;
+      quantity: number;
+      unit: string;
+      caloriesKcal: number;
+      proteinG: number;
+      carbsG: number;
+      fatG: number;
+      fibreG: number;
+      confidence: 'high' | 'medium' | 'low';
+    }>;
+  }>;
+  proposedSkippedMeals?: Array<{
+    date: string;
+    mealType: 'breakfast' | 'lunch' | 'evening_snacks' | 'dinner';
+    reason: 'busy' | 'not_hungry' | 'food_unavailable' | 'ate_earlier' | 'unwell' | 'other';
   }>;
   suggestedMinimumMode: boolean;
 }
@@ -166,6 +203,7 @@ HARD PLANNING RULES:
 Existing pending tasks: ${JSON.stringify(ctx.pendingTasks.slice(0, 15))}
 Active goals: ${JSON.stringify(ctx.activeGoals.slice(0, 10))}
 Daily habits status: ${JSON.stringify(ctx.dailyHabits)}
+Nutrition & Mess Menu context (use ONLY actual saved items; NEVER invent mess dishes; NEVER encourage skipping meals or crash restriction; always put meal/skip logs in proposedMeals/proposedSkippedMeals for user confirmation): ${JSON.stringify(ctx.nutrition ?? null)}
 Recent conversation: ${JSON.stringify(history.slice(-6))}`;
 
     try {
@@ -214,6 +252,48 @@ Recent conversation: ${JSON.stringify(history.slice(-6))}`;
                     reason: { type: 'string' },
                   },
                   required: ['title', 'category', 'eventType', 'date', 'startTime', 'endTime'],
+                },
+              },
+              proposedMeals: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    date: { type: 'string' },
+                    mealType: { type: 'string', enum: ['breakfast', 'lunch', 'evening_snacks', 'dinner'] },
+                    source: { type: 'string', enum: ['mess', 'outside', 'home'] },
+                    items: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          itemName: { type: 'string' },
+                          quantity: { type: 'number' },
+                          unit: { type: 'string' },
+                          caloriesKcal: { type: 'number' },
+                          proteinG: { type: 'number' },
+                          carbsG: { type: 'number' },
+                          fatG: { type: 'number' },
+                          fibreG: { type: 'number' },
+                          confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+                        },
+                        required: ['itemName', 'quantity', 'unit', 'caloriesKcal', 'proteinG', 'carbsG', 'fatG', 'fibreG', 'confidence'],
+                      },
+                    },
+                  },
+                  required: ['date', 'mealType', 'source', 'items'],
+                },
+              },
+              proposedSkippedMeals: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    date: { type: 'string' },
+                    mealType: { type: 'string', enum: ['breakfast', 'lunch', 'evening_snacks', 'dinner'] },
+                    reason: { type: 'string', enum: ['busy', 'not_hungry', 'food_unavailable', 'ate_earlier', 'unwell', 'other'] },
+                  },
+                  required: ['date', 'mealType', 'reason'],
                 },
               },
             },
@@ -459,6 +539,228 @@ Never invent classes that are not present in the source.`;
         store: false,
       });
       return { message: interaction.output_text?.trim() || '' };
+    } catch (err) {
+      throw mapSdkError(err);
+    }
+  },
+
+  async extractMessMenu(params: { mimeType: string; base64Data?: string; rawText?: string; fileName: string }) {
+    const client = getClient();
+    const prompt = `Extract hostel/college mess menu entries from this uploaded document (${params.fileName}).
+Return structured items with:
+- weekday: integer 0=Sunday, 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday, 6=Saturday
+- mealType: one of "breakfast", "lunch", "evening_snacks", "dinner"
+- dishName: exact dish name shown
+- servingInfo: serving/portion info if visible, else ""
+- alternatives: array of alternative dishes shown for the same slot, else []
+- confidence: "high", "medium", or "low"
+NEVER invent dishes not present in the source document. If text is unclear, set confidence="low" and mention it in notes.`;
+
+    const input: Array<Record<string, unknown>> = [];
+    if (params.base64Data && (params.mimeType.startsWith('image/') || params.mimeType === 'application/pdf')) {
+      input.push({
+        type: params.mimeType === 'application/pdf' ? 'document' : 'image',
+        mime_type: params.mimeType,
+        data: params.base64Data,
+      });
+      input.push({ type: 'text', text: prompt });
+    } else {
+      input.push({
+        type: 'text',
+        text: `${prompt}\n\nUploaded menu text/CSV:\n${(params.rawText ?? '').slice(0, 20000)}`,
+      });
+    }
+
+    try {
+      const interaction = await client.interactions.create({
+        model: DEFAULT_MODEL,
+        input: input as never,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    weekday: { type: 'integer' },
+                    mealType: { type: 'string', enum: ['breakfast', 'lunch', 'evening_snacks', 'dinner'] },
+                    dishName: { type: 'string' },
+                    servingInfo: { type: 'string' },
+                    alternatives: { type: 'array', items: { type: 'string' } },
+                    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+                  },
+                  required: ['weekday', 'mealType', 'dishName', 'confidence'],
+                },
+              },
+              notes: { type: 'string' },
+            },
+            required: ['items', 'notes'],
+          },
+        },
+      });
+      return parseJsonSafe<{
+        items: Array<{
+          weekday: number;
+          mealType: 'breakfast' | 'lunch' | 'evening_snacks' | 'dinner';
+          dishName: string;
+          servingInfo?: string;
+          alternatives?: string[];
+          confidence: 'high' | 'medium' | 'low';
+        }>;
+        notes: string;
+      }>(interaction.output_text);
+    } catch (err) {
+      throw mapSdkError(err);
+    }
+  },
+
+  async parseNaturalMeal(text: string, catalogHints: string[]) {
+    const client = getClient();
+    const systemInstruction = `Parse the user's natural-language meal description into realistic Indian food items with estimated portions and nutrition (always approximate AI estimates — never claim exact lab precision).
+Reference serving hints from the app catalog: ${catalogHints.join('; ')}.
+Always set sourceLabel="ai_estimate". Use practical units: piece, bowl, cup, plate, glass, tbsp, tsp, g, ml, serving.`;
+
+    try {
+      const interaction = await client.interactions.create({
+        model: DEFAULT_MODEL,
+        system_instruction: systemInstruction,
+        input: text,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    itemName: { type: 'string' },
+                    quantity: { type: 'number' },
+                    unit: { type: 'string' },
+                    gramsOrMl: { type: 'number' },
+                    caloriesKcal: { type: 'number' },
+                    proteinG: { type: 'number' },
+                    carbsG: { type: 'number' },
+                    fatG: { type: 'number' },
+                    fibreG: { type: 'number' },
+                    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+                  },
+                  required: ['itemName', 'quantity', 'unit', 'caloriesKcal', 'proteinG', 'carbsG', 'fatG', 'fibreG', 'confidence'],
+                },
+              },
+              disclaimer: { type: 'string' },
+            },
+            required: ['items', 'disclaimer'],
+          },
+        },
+      });
+      return parseJsonSafe<{
+        items: Array<{
+          itemName: string;
+          quantity: number;
+          unit: string;
+          gramsOrMl?: number;
+          caloriesKcal: number;
+          proteinG: number;
+          carbsG: number;
+          fatG: number;
+          fibreG: number;
+          confidence: 'high' | 'medium' | 'low';
+        }>;
+        disclaimer: string;
+      }>(interaction.output_text);
+    } catch (err) {
+      throw mapSdkError(err);
+    }
+  },
+
+  async suggestPortionsFromMenu(params: {
+    date: string;
+    target: { caloriesKcal: number | null; proteinG: number | null; carbsG: number | null; fatG: number | null; fibreG: number | null };
+    profile: { dietaryPreference: string; allergies: string[]; intolerances: string[]; restrictions: string[] } | null;
+    todayDishes: Array<{ mealType: string; dishName: string; servingInfo: string; alternatives: string[] }>;
+    consumedToday: { caloriesKcal: number; proteinG: number };
+  }) {
+    const client = getClient();
+    const systemInstruction = `Create flexible, sustainable meal-wise portion suggestions for ${params.date}.
+STRICT RULES:
+- If todayDishes is non-empty, prioritize ONLY dishes actually present in todayDishes (do NOT invent mess dishes). You may note simple optional hostel staples like curd, roasted chana, or seasonal fruit only if marked as optional add-on.
+- If todayDishes is empty, explicitly state in "note" that no mess menu is uploaded for today and offer flexible general balanced meal examples.
+- Respect dietaryPreference, allergies, intolerances, and restrictions.
+- NEVER encourage skipping meals, crash dieting, or compensating for outside food via excessive restriction.
+- Mark all nutritional numbers as estimates.`;
+
+    try {
+      const interaction = await client.interactions.create({
+        model: DEFAULT_MODEL,
+        system_instruction: systemInstruction,
+        input: JSON.stringify(params),
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              note: { type: 'string' },
+              meals: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    mealType: { type: 'string', enum: ['breakfast', 'lunch', 'evening_snacks', 'dinner'] },
+                    items: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          itemName: { type: 'string' },
+                          quantity: { type: 'number' },
+                          unit: { type: 'string' },
+                          caloriesKcal: { type: 'number' },
+                          proteinG: { type: 'number' },
+                          carbsG: { type: 'number' },
+                          fatG: { type: 'number' },
+                          fibreG: { type: 'number' },
+                          note: { type: 'string' },
+                        },
+                        required: ['itemName', 'quantity', 'unit', 'caloriesKcal', 'proteinG', 'carbsG', 'fatG', 'fibreG'],
+                      },
+                    },
+                  },
+                  required: ['mealType', 'items'],
+                },
+              },
+            },
+            required: ['note', 'meals'],
+          },
+        },
+      });
+      return parseJsonSafe<{
+        note: string;
+        meals: Array<{
+          mealType: 'breakfast' | 'lunch' | 'evening_snacks' | 'dinner';
+          items: Array<{
+            itemName: string;
+            quantity: number;
+            unit: string;
+            caloriesKcal: number;
+            proteinG: number;
+            carbsG: number;
+            fatG: number;
+            fibreG: number;
+            note?: string;
+          }>;
+        }>;
+      }>(interaction.output_text);
     } catch (err) {
       throw mapSdkError(err);
     }

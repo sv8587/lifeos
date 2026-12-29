@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -43,6 +43,45 @@ export const AnalyticsView: React.FC = () => {
   const [newGoalCategory, setNewGoalCategory] = useState('Personal Projects');
   const [newGoalDate, setNewGoalDate] = useState('');
   const [exporting, setExporting] = useState<string | null>(null);
+  const [nutDays, setNutDays] = useState<7 | 14 | 30>(14);
+  const [nutAnalytics, setNutAnalytics] = useState<{
+    daily: Array<{
+      date: string;
+      label: string;
+      calories: number;
+      protein: number;
+      fibre: number;
+      waterMl: number;
+      mealsLogged: number;
+      outsideCount: number;
+      skippedCount: number;
+      weightKg: number | null;
+    }>;
+    summary: {
+      loggedDaysCount: number;
+      avgCalories: number;
+      avgProtein: number;
+      avgFibre: number;
+      avgWaterMl: number;
+      totalMealsLogged: number;
+      outsideMealsCount: number;
+      skippedMealsCount: number;
+      mealConsistencyPct: number;
+    };
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    authFetch(`/api/nutrition/analytics?days=${nutDays}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d) setNutAnalytics(d);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [nutDays]);
 
   const isDark = preferences?.themeMode === 'dark';
   const gridColor = isDark ? '#292524' : '#e7e5e4';
@@ -335,6 +374,111 @@ export const AnalyticsView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Nutrition & Meal Trends */}
+      <section className="surface-card rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+              Nutrition & hydration trends
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400">
+              Real logged records only. Weight trends fluctuate naturally with water, sleep, and sodium — no single meal determines weight change.
+            </p>
+          </div>
+          <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 p-0.5 text-xs">
+            {([7, 14, 30] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setNutDays(d)}
+                className={`rounded-md px-2.5 py-1 font-medium font-mono-num ${
+                  nutDays === d
+                    ? 'bg-brand text-white'
+                    : 'text-stone-600 dark:text-stone-400'
+                }`}
+              >
+                {d}d
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {!nutAnalytics || (nutAnalytics.summary.loggedDaysCount === 0 && nutAnalytics.summary.avgWaterMl === 0) ? (
+          <p className="py-6 text-center text-xs text-stone-500">
+            Log meals or hydration in Health & Fitness → Nutrition & Meals to visualize trends here.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+                <p className="text-stone-500">Avg kcal / day</p>
+                <p className="mt-1 text-lg font-semibold font-mono-num">{nutAnalytics.summary.avgCalories}</p>
+              </div>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+                <p className="text-stone-500">Avg protein</p>
+                <p className="mt-1 text-lg font-semibold font-mono-num">{nutAnalytics.summary.avgProtein} g</p>
+              </div>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+                <p className="text-stone-500">Avg fibre</p>
+                <p className="mt-1 text-lg font-semibold font-mono-num">{nutAnalytics.summary.avgFibre} g</p>
+              </div>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+                <p className="text-stone-500">Consistency</p>
+                <p className="mt-1 text-lg font-semibold font-mono-num">{nutAnalytics.summary.mealConsistencyPct}%</p>
+              </div>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+                <p className="text-stone-500">Outside meals</p>
+                <p className="mt-1 text-lg font-semibold font-mono-num">{nutAnalytics.summary.outsideMealsCount}</p>
+              </div>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+                <p className="text-stone-500">Skipped meals</p>
+                <p className="mt-1 text-lg font-semibold font-mono-num">{nutAnalytics.summary.skippedMealsCount}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="h-52">
+                <p className="text-xs font-medium text-stone-600 dark:text-stone-400 mb-2">Estimated daily calories (kcal)</p>
+                <ResponsiveContainer width="100%" height="90%">
+                  <BarChart data={nutAnalytics.daily}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                    <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: tickColor, fontSize: 10 }} axisLine={false} tickLine={false} width={36} />
+                    <Tooltip contentStyle={{ backgroundColor: isDark ? '#1c1917' : '#ffffff', borderColor: gridColor, borderRadius: 8, fontSize: 12 }} />
+                    <Bar dataKey="calories" name="Calories (kcal)" fill={brandColor} radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="h-52">
+                <p className="text-xs font-medium text-stone-600 dark:text-stone-400 mb-2">Protein (g) & Fibre (g) trend</p>
+                <ResponsiveContainer width="100%" height="90%">
+                  <LineChart data={nutAnalytics.daily}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                    <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: tickColor, fontSize: 10 }} axisLine={false} tickLine={false} width={30} />
+                    <Tooltip contentStyle={{ backgroundColor: isDark ? '#1c1917' : '#ffffff', borderColor: gridColor, borderRadius: 8, fontSize: 12 }} />
+                    <Line type="monotone" dataKey="protein" name="Protein (g)" stroke={brandColor} strokeWidth={2} dot={{ r: 2 }} />
+                    <Line type="monotone" dataKey="fibre" name="Fibre (g)" stroke={accentColor} strokeWidth={2} dot={{ r: 2 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="h-48 lg:col-span-2">
+                <p className="text-xs font-medium text-stone-600 dark:text-stone-400 mb-2">Hydration (ml/day · avg {nutAnalytics.summary.avgWaterMl} ml)</p>
+                <ResponsiveContainer width="100%" height="88%">
+                  <AreaChart data={nutAnalytics.daily}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                    <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: tickColor, fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
+                    <Tooltip contentStyle={{ backgroundColor: isDark ? '#1c1917' : '#ffffff', borderColor: gridColor, borderRadius: 8, fontSize: 12 }} />
+                    <Area type="monotone" dataKey="waterMl" name="Water (ml)" stroke="#0284c7" fill="#0284c7" fillOpacity={0.14} strokeWidth={2} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Career Tracks & Focus Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

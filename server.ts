@@ -7,6 +7,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import coreRoutes from './src/server/coreRoutes.ts';
 import moduleRoutes from './src/server/moduleRoutes.ts';
+import nutritionRoutes from './src/server/nutritionRoutes.ts';
 import aiRoutes from './src/server/aiRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -47,6 +48,7 @@ app.get('/api/health-check', (_req, res) => {
 // Mount authenticated API routers
 app.use('/api', coreRoutes);
 app.use('/api', moduleRoutes);
+app.use('/api/nutrition', nutritionRoutes);
 app.use('/api/ai', aiRoutes);
 
 const isProd = process.env['NODE_ENV'] === 'production';
@@ -72,10 +74,15 @@ async function start() {
           next();
           return;
         }
-        const patched = result.code.replace(
-          'transport.connect(createHMRHandler(handleMessage));',
-          '/* HMR WebSocket disabled in middleware mode */',
-        );
+        const patched = result.code
+          .replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR WebSocket disabled in middleware mode */',
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("send was called before connect");',
+            'else return;',
+          );
         res.setHeader('Content-Type', 'application/javascript');
         res.setHeader('Cache-Control', 'no-cache');
         res.send(patched);

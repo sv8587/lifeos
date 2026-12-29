@@ -34,6 +34,11 @@ const NOTIF_CATEGORIES = [
   { key: 'class', label: 'College classes & deadlines' },
   { key: 'wellness', label: 'Wind-down & bedtime' },
   { key: 'review', label: 'Weekly reflection check-in' },
+  { key: 'Breakfast', label: 'Breakfast reminder' },
+  { key: 'Lunch', label: 'Lunch reminder' },
+  { key: 'Evening snacks', label: 'Evening snacks reminder' },
+  { key: 'Dinner', label: 'Dinner reminder' },
+  { key: 'Hydration', label: 'Hydration check-ins' },
 ];
 
 export const SettingsView: React.FC = () => {
@@ -44,6 +49,7 @@ export const SettingsView: React.FC = () => {
   const updatePreferences = useAppStore((s) => s.updatePreferences);
   const pushToast = useAppStore((s) => s.pushToast);
   const resetWorkspace = useAppStore((s) => s.resetWorkspace);
+  const setActiveNav = useAppStore((s) => s.setActiveNav);
 
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [productName, setProductName] = useState(profile?.productName || 'LifeOS');
@@ -561,6 +567,25 @@ export const SettingsView: React.FC = () => {
           </button>
         </div>
       </form>
+
+      {/* Nutrition Profile Shortcut */}
+      <div className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+            Nutrition profile & mess menus
+          </h2>
+          <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
+            Manage dietary preferences, allergies, safe calorie/protein estimates, and active mess menus inside Health & Fitness.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setActiveNav('health')}
+          className="rounded-lg border border-brand/40 bg-brand/5 px-3.5 py-2 text-xs font-medium text-brand hover:bg-brand/10 whitespace-nowrap"
+        >
+          Open Health & Nutrition
+        </button>
+      </div>
 
       {/* Install & Backup */}
       <div className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">

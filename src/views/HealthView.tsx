@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Trash2 } from 'lucide-react';
+import { ArrowRight, Trash2 } from 'lucide-react';
+import { NutritionDashboard } from '../components/nutrition/NutritionDashboard';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 
@@ -27,15 +28,40 @@ interface SleepRow {
   durationHours: string;
   quality: number | null;
 }
+interface NutritionSummary {
+  date: string;
+  caloriesConsumed: number;
+  proteinConsumed: number;
+  waterMl: number;
+  mealsLoggedCount: number;
+  skippedCount: number;
+  target: {
+    caloriesKcal: number | null;
+    proteinG: string | null;
+    waterMl: number | null;
+  } | null;
+}
+
+type HealthTab = 'overview' | 'nutrition' | 'weight' | 'sleep' | 'activity';
+
+const HEALTH_TABS: Array<{ key: HealthTab; label: string }> = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'nutrition', label: 'Nutrition & Meals' },
+  { key: 'weight', label: 'Weight' },
+  { key: 'sleep', label: 'Sleep' },
+  { key: 'activity', label: 'Activity & Workouts' },
+];
 
 export const HealthView: React.FC = () => {
   const preferences = useAppStore((s) => s.preferences);
   const hydrate = useAppStore((s) => s.hydrate);
   const pushToast = useAppStore((s) => s.pushToast);
 
+  const [tab, setTab] = useState<HealthTab>('overview');
   const [weightLogs, setWeightLogs] = useState<WeightRow[]>([]);
   const [fitnessLogs, setFitnessLogs] = useState<FitnessRow[]>([]);
   const [sleepLogs, setSleepLogs] = useState<SleepRow[]>([]);
+  const [nutSummary, setNutSummary] = useState<NutritionSummary | null>(null);
 
   const [wVal, setWVal] = useState('');
   const [wTarget, setWTarget] = useState('');
@@ -50,18 +76,27 @@ export const HealthView: React.FC = () => {
   const [sleepDate, setSleepDate] = useState(new Date().toISOString().slice(0, 10));
   const [sleepQuality, setSleepQuality] = useState('4');
 
-  const load = async () => {
+  const loadHealth = useCallback(async () => {
     const res = await authFetch('/api/health');
     if (!res.ok) return;
     const data = await res.json();
     setWeightLogs(data.weightLogs || []);
     setFitnessLogs(data.fitnessLogs || []);
     setSleepLogs(data.sleepLogs || []);
-  };
+  }, []);
+
+  const loadNutritionSummary = useCallback(async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const res = await authFetch(`/api/nutrition/summary?date=${today}`);
+    if (!res.ok) return;
+    const data = (await res.json()) as NutritionSummary;
+    setNutSummary(data);
+  }, []);
 
   useEffect(() => {
-    load();
-  }, []);
+    loadHealth();
+    loadNutritionSummary();
+  }, [loadHealth, loadNutritionSummary]);
 
   const weightChart = weightLogs.map((w) => ({ date: w.date.slice(5), kg: Number(w.weightKg) }));
   const sleepChart = sleepLogs.slice(-14).map((s) => ({ date: s.date.slice(5), hours: Number(s.durationHours) }));
@@ -69,81 +104,215 @@ export const HealthView: React.FC = () => {
   const firstW = weightLogs[0] ? Number(weightLogs[0].weightKg) : null;
   const lastW = weightLogs.length ? Number(weightLogs[weightLogs.length - 1].weightKg) : null;
   const change = firstW !== null && lastW !== null ? +(lastW - firstW).toFixed(1) : null;
+  const lastSleep = sleepLogs.length ? sleepLogs[sleepLogs.length - 1] : null;
+  const lastWorkout = fitnessLogs.length ? fitnessLogs[0] : null;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Health & Fitness</h1>
         <p className="text-sm text-stone-600 dark:text-stone-400">
-          Private, sustainable lifestyle tracking toward your 10 kg goal and {preferences?.bedTime || '23:00'}–{preferences?.wakeUpTime || '06:00'} sleep rhythm. Not a medical tool.
+          Private, sustainable lifestyle tracking toward your goals and {preferences?.bedTime || '23:00'}–{preferences?.wakeUpTime || '06:00'} sleep rhythm. Not a medical tool.
         </p>
       </div>
 
-      {/* Weight Tracking */}
-      <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold">Private weight tracker</h2>
-            <p className="text-xs text-stone-500">
-              {lastW ? `Latest: ${lastW} kg` : 'Log your starting weight to begin'}
-              {change !== null ? ` · Change since start: ${change > 0 ? '+' : ''}${change} kg` : ''}
-            </p>
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-stone-200 dark:border-stone-800 pb-3">
+        {HEALTH_TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+              tab === t.key
+                ? 'bg-brand text-white'
+                : 'text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'overview' && (
+        <div className="space-y-5">
+          {/* Nutrition Summary Card */}
+          <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Today&apos;s nutrition</h2>
+                <p className="text-xs text-stone-500 dark:text-stone-400">Estimated intake based on logged meals and hydration</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('nutrition')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline whitespace-nowrap"
+              >
+                Open Nutrition & Meals
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3.5">
+                <p className="text-xs text-stone-500 dark:text-stone-400">Calories</p>
+                <p className="mt-1 text-xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                  {nutSummary?.caloriesConsumed ?? 0}
+                  {nutSummary?.target?.caloriesKcal ? (
+                    <span className="text-xs font-normal text-stone-400"> / {nutSummary.target.caloriesKcal}</span>
+                  ) : null}
+                </p>
+                <p className="text-[11px] text-stone-400">
+                  {nutSummary?.target?.caloriesKcal ? 'kcal logged today' : 'kcal · no target set'}
+                </p>
+              </div>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3.5">
+                <p className="text-xs text-stone-500 dark:text-stone-400">Protein</p>
+                <p className="mt-1 text-xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                  {nutSummary?.proteinConsumed ?? 0}g
+                  {nutSummary?.target?.proteinG ? (
+                    <span className="text-xs font-normal text-stone-400"> / {nutSummary.target.proteinG}g</span>
+                  ) : null}
+                </p>
+                <p className="text-[11px] text-stone-400">estimated today</p>
+              </div>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3.5">
+                <p className="text-xs text-stone-500 dark:text-stone-400">Water</p>
+                <p className="mt-1 text-xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                  {nutSummary?.waterMl ?? 0} ml
+                </p>
+                <p className="text-[11px] text-stone-400">
+                  {nutSummary?.target?.waterMl ? `of ${nutSummary.target.waterMl} ml target` : 'logged today'}
+                </p>
+              </div>
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3.5">
+                <p className="text-xs text-stone-500 dark:text-stone-400">Meals logged</p>
+                <p className="mt-1 text-xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                  {nutSummary?.mealsLoggedCount ?? 0} / 4
+                </p>
+                <p className="text-[11px] text-stone-400">
+                  {nutSummary?.skippedCount ? `${nutSummary.skippedCount} skipped` : 'today'}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Existing Health Snapshots */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <button
+              type="button"
+              onClick={() => setTab('weight')}
+              className="text-left surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 hover:border-brand/40 transition-colors space-y-1.5"
+            >
+              <p className="text-xs text-stone-500 dark:text-stone-400">Weight</p>
+              <p className="text-2xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                {lastW !== null ? `${lastW} kg` : 'Not logged'}
+              </p>
+              <p className="text-xs text-stone-500">
+                {change !== null ? `Change since start: ${change > 0 ? '+' : ''}${change} kg` : 'Tap to log your first entry'}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('sleep')}
+              className="text-left surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 hover:border-brand/40 transition-colors space-y-1.5"
+            >
+              <p className="text-xs text-stone-500 dark:text-stone-400">Sleep</p>
+              <p className="text-2xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                {lastSleep ? `${lastSleep.durationHours} hrs` : 'Not logged'}
+              </p>
+              <p className="text-xs text-stone-500">
+                {lastSleep ? `Last logged ${lastSleep.date} · Quality ${lastSleep.quality ?? '—'}/5` : 'Tap to track rest consistency'}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('activity')}
+              className="text-left surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 hover:border-brand/40 transition-colors space-y-1.5"
+            >
+              <p className="text-xs text-stone-500 dark:text-stone-400">Activity & workouts</p>
+              <p className="text-2xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                {lastWorkout ? `${lastWorkout.durationMinutes} min` : 'Not logged'}
+              </p>
+              <p className="text-xs text-stone-500">
+                {lastWorkout ? `${lastWorkout.exerciseType} · ${lastWorkout.date}` : 'Tap to log movement'}
+              </p>
+            </button>
           </div>
         </div>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const res = await authFetch('/api/health/weight', {
-              method: 'POST',
-              body: JSON.stringify({
-                date: wDate,
-                weightKg: Number(wVal),
-                targetWeightKg: wTarget ? Number(wTarget) : null,
-              }),
-            });
-            if (res.ok) {
-              setWVal('');
-              pushToast('Weight entry saved privately.', 'success');
-              await load();
-              await hydrate();
-            } else {
-              pushToast('Please enter a valid weight in kg.', 'error');
-            }
-          }}
-          className="grid grid-cols-1 sm:grid-cols-4 gap-2.5"
-        >
-          <input required type="date" value={wDate} onChange={(e) => setWDate(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
-          <input required type="number" step="0.1" value={wVal} onChange={(e) => setWVal(e.target.value)} placeholder="Current weight (kg)" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
-          <input type="number" step="0.1" value={wTarget} onChange={(e) => setWTarget(e.target.value)} placeholder="Target weight (optional)" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
-          <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white">Log weight</button>
-        </form>
-        {weightChart.length > 0 && (
-          <div className="h-44">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={weightChart}>
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} />
-                <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} width={36} />
-                <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                <Line type="monotone" dataKey="kg" stroke={preferences?.primaryColor || '#0f766e'} strokeWidth={2} dot={{ r: 3 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-        {weightLogs.length > 0 && (
-          <div className="max-h-36 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800 text-xs">
-            {[...weightLogs].reverse().map((w) => (
-              <div key={w.id} className="py-1.5 flex items-center justify-between">
-                <span className="font-mono-num text-stone-500">{w.date}</span>
-                <span className="font-mono-num font-medium">{w.weightKg} kg</span>
-                <button type="button" onClick={async () => { await authFetch(`/api/health/weight/${w.id}`, { method: 'DELETE' }); load(); }} className="text-stone-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Sleep Tracking */}
+      {tab === 'nutrition' && (
+        <NutritionDashboard
+          onGoToWeightTab={() => setTab('weight')}
+          onDataChanged={loadNutritionSummary}
+        />
+      )}
+
+      {tab === 'weight' && (
+        <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold">Private weight tracker</h2>
+              <p className="text-xs text-stone-500">
+                {lastW ? `Latest: ${lastW} kg` : 'Log your starting weight to begin'}
+                {change !== null ? ` · Change since start: ${change > 0 ? '+' : ''}${change} kg` : ''}
+              </p>
+            </div>
+          </div>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const res = await authFetch('/api/health/weight', {
+                method: 'POST',
+                body: JSON.stringify({
+                  date: wDate,
+                  weightKg: Number(wVal),
+                  targetWeightKg: wTarget ? Number(wTarget) : null,
+                }),
+              });
+              if (res.ok) {
+                setWVal('');
+                pushToast('Weight entry saved privately.', 'success');
+                await loadHealth();
+                await hydrate();
+              } else {
+                pushToast('Please enter a valid weight in kg.', 'error');
+              }
+            }}
+            className="grid grid-cols-1 sm:grid-cols-4 gap-2.5"
+          >
+            <input required type="date" value={wDate} onChange={(e) => setWDate(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
+            <input required type="number" step="0.1" value={wVal} onChange={(e) => setWVal(e.target.value)} placeholder="Current weight (kg)" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
+            <input type="number" step="0.1" value={wTarget} onChange={(e) => setWTarget(e.target.value)} placeholder="Target weight (optional)" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
+            <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white">Log weight</button>
+          </form>
+          {weightChart.length > 0 && (
+            <div className="h-44">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={weightChart}>
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} />
+                  <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} width={36} />
+                  <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                  <Line type="monotone" dataKey="kg" stroke={preferences?.primaryColor || '#0f766e'} strokeWidth={2} dot={{ r: 3 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          {weightLogs.length > 0 && (
+            <div className="max-h-48 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800 text-xs">
+              {[...weightLogs].reverse().map((w) => (
+                <div key={w.id} className="py-1.5 flex items-center justify-between">
+                  <span className="font-mono-num text-stone-500">{w.date}</span>
+                  <span className="font-mono-num font-medium">{w.weightKg} kg</span>
+                  <button type="button" onClick={async () => { await authFetch(`/api/health/weight/${w.id}`, { method: 'DELETE' }); loadHealth(); }} className="text-stone-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === 'sleep' && (
         <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4">
           <h2 className="text-sm font-semibold">Sleep consistency</h2>
           <form
@@ -155,11 +324,11 @@ export const HealthView: React.FC = () => {
               });
               if (res.ok) {
                 pushToast('Sleep logged.', 'success');
-                await load();
+                await loadHealth();
                 await hydrate();
               }
             }}
-            className="grid grid-cols-2 gap-2.5"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
           >
             <input required type="date" value={sleepDate} onChange={(e) => setSleepDate(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num" />
             <select value={sleepQuality} onChange={(e) => setSleepQuality(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs">
@@ -177,10 +346,10 @@ export const HealthView: React.FC = () => {
               Wake-up
               <input type="time" value={wakeTime} onChange={(e) => setWakeTime(e.target.value)} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num text-xs text-stone-900 dark:text-stone-100" />
             </label>
-            <button type="submit" className="col-span-2 rounded-lg bg-brand py-2 text-xs font-medium text-white">Log sleep</button>
+            <button type="submit" className="col-span-2 sm:col-span-4 rounded-lg bg-brand py-2 text-xs font-medium text-white">Log sleep</button>
           </form>
           {sleepChart.length > 0 && (
-            <div className="h-36">
+            <div className="h-44">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={sleepChart}>
                   <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#78716c' }} axisLine={false} tickLine={false} />
@@ -192,8 +361,9 @@ export const HealthView: React.FC = () => {
             </div>
           )}
         </section>
+      )}
 
-        {/* Activity Tracking */}
+      {tab === 'activity' && (
         <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4">
           <h2 className="text-sm font-semibold">Activity & workouts</h2>
           <form
@@ -210,18 +380,18 @@ export const HealthView: React.FC = () => {
               if (res.ok) {
                 setExSteps('');
                 pushToast('Workout logged.', 'success');
-                await load();
+                await loadHealth();
                 await hydrate();
               }
             }}
-            className="grid grid-cols-2 gap-2.5"
+            className="grid grid-cols-1 sm:grid-cols-4 gap-2.5"
           >
-            <input required value={exType} onChange={(e) => setExType(e.target.value)} placeholder="Exercise type" className="col-span-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
+            <input required value={exType} onChange={(e) => setExType(e.target.value)} placeholder="Exercise type" className="sm:col-span-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
             <input required type="number" min="5" value={exMins} onChange={(e) => setExMins(e.target.value)} placeholder="Minutes" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
             <input type="number" min="0" value={exSteps} onChange={(e) => setExSteps(e.target.value)} placeholder="Steps (optional)" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
-            <button type="submit" className="col-span-2 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 py-2 text-xs font-medium">Log activity</button>
+            <button type="submit" className="sm:col-span-4 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 py-2 text-xs font-medium">Log activity</button>
           </form>
-          <ul className="divide-y divide-stone-100 dark:divide-stone-800 text-xs max-h-40 overflow-y-auto">
+          <ul className="divide-y divide-stone-100 dark:divide-stone-800 text-xs max-h-60 overflow-y-auto">
             {fitnessLogs.length === 0 ? <p className="text-stone-400 py-3">No workouts logged yet.</p> : fitnessLogs.map((f) => (
               <li key={f.id} className="py-2 flex items-center justify-between">
                 <span><strong className="font-medium">{f.exerciseType}</strong> · {f.durationMinutes} min{f.steps ? ` · ${f.steps} steps` : ''}</span>
@@ -230,7 +400,7 @@ export const HealthView: React.FC = () => {
             ))}
           </ul>
         </section>
-      </div>
+      )}
     </div>
   );
 };

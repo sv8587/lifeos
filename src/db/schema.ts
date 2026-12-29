@@ -1135,3 +1135,342 @@ export const aiConversations = pgTable(
   },
   (table) => [index('ai_conversations_user_idx').on(table.userId)],
 );
+
+// ---------------------------------------------------------------------------
+// Nutrition & Meal Tracking Module
+// (Reuses existing profiles.uid, weight_logs, notification_preferences, imported_files)
+// ---------------------------------------------------------------------------
+
+export const nutritionProfiles = pgTable('nutrition_profiles', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  age: integer('age'),
+  sex: text('sex'), // female, male, other (optional; used for Mifflin-St Jeor when provided)
+  heightCm: numeric('height_cm', { precision: 5, scale: 1 }),
+  targetWeightKg: numeric('target_weight_kg', { precision: 5, scale: 2 }),
+  dietaryPreference: text('dietary_preference').notNull().default('unspecified'), // vegetarian, eggetarian, non_vegetarian, vegan, jain, unspecified
+  activityLevel: text('activity_level').notNull().default('unspecified'), // sedentary, lightly_active, moderately_active, very_active, unspecified
+  exerciseFrequency: text('exercise_frequency').notNull().default(''),
+  allergies: jsonb('allergies').$type<string[]>().notNull().default([]),
+  intolerances: jsonb('intolerances').$type<string[]>().notNull().default([]),
+  restrictions: jsonb('restrictions').$type<string[]>().notNull().default([]),
+  goalPace: text('goal_pace').notNull().default('gentle'), // maintenance, gentle, steady (never crash diets)
+  notes: text('notes').notNull().default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const nutritionalTargets = pgTable(
+  'nutritional_targets',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    isActive: boolean('is_active').notNull().default(true),
+    source: text('source').notNull().default('calculated'), // calculated, user_entered
+    caloriesKcal: integer('calories_kcal'),
+    proteinG: numeric('protein_g', { precision: 6, scale: 1 }),
+    carbsG: numeric('carbs_g', { precision: 6, scale: 1 }),
+    fatG: numeric('fat_g', { precision: 6, scale: 1 }),
+    fibreG: numeric('fibre_g', { precision: 5, scale: 1 }),
+    waterMl: integer('water_ml').notNull().default(2500),
+    bmrEstimate: integer('bmr_estimate'),
+    tdeeEstimate: integer('tdee_estimate'),
+    rationale: text('rationale').notNull().default(''),
+    effectiveFrom: text('effective_from').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('nutritional_targets_user_idx').on(table.userId, table.isActive)],
+);
+
+export const foodItems = pgTable(
+  'food_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').references(() => profiles.uid, { onDelete: 'cascade' }), // null = shared catalog item
+    name: text('name').notNull(),
+    category: text('category').notNull().default('dish'), // grain, dal, sabzi, dairy, fruit, snack, beverage, protein, fast_food, dish
+    isVegetarian: boolean('is_vegetarian').notNull().default(true),
+    isGlobal: boolean('is_global').notNull().default(false),
+    defaultServingSize: numeric('default_serving_size', { precision: 7, scale: 2 }).notNull().default('1'),
+    defaultServingUnit: text('default_serving_unit').notNull().default('serving'),
+    defaultEquivalentValue: numeric('default_equivalent_value', { precision: 7, scale: 2 }),
+    defaultEquivalentUnit: text('default_equivalent_unit').notNull().default('g'), // g or ml
+    sourceLabel: text('source_label').notNull().default('recipe_estimate'), // verified, recipe_estimate, ai_estimate, user_entered
+    sourceCitation: text('source_citation').notNull().default(''),
+    confidence: text('confidence').notNull().default('medium'), // high, medium, low
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('food_items_user_idx').on(table.userId),
+    index('food_items_name_idx').on(table.name),
+  ],
+);
+
+export const foodNutrients = pgTable('food_nutrients', {
+  foodItemId: text('food_item_id')
+    .primaryKey()
+    .references(() => foodItems.id, { onDelete: 'cascade' }),
+  basisAmount: numeric('basis_amount', { precision: 7, scale: 2 }).notNull().default('100'),
+  basisUnit: text('basis_unit').notNull().default('g'), // g, ml, or serving
+  caloriesKcal: numeric('calories_kcal', { precision: 7, scale: 2 }).notNull().default('0'),
+  proteinG: numeric('protein_g', { precision: 6, scale: 2 }).notNull().default('0'),
+  carbsG: numeric('carbs_g', { precision: 6, scale: 2 }).notNull().default('0'),
+  fatG: numeric('fat_g', { precision: 6, scale: 2 }).notNull().default('0'),
+  saturatedFatG: numeric('saturated_fat_g', { precision: 6, scale: 2 }),
+  fibreG: numeric('fibre_g', { precision: 6, scale: 2 }).notNull().default('0'),
+  sugarG: numeric('sugar_g', { precision: 6, scale: 2 }),
+  sodiumMg: numeric('sodium_mg', { precision: 7, scale: 1 }),
+  micronutrients: jsonb('micronutrients').$type<Record<string, number>>().notNull().default({}),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const servingSizes = pgTable(
+  'serving_sizes',
+  {
+    id: text('id').primaryKey(),
+    foodItemId: text('food_item_id')
+      .notNull()
+      .references(() => foodItems.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => profiles.uid, { onDelete: 'cascade' }), // null = default conversion
+    unit: text('unit').notNull(), // g, ml, bowl, cup, plate, piece, slice, glass, tbsp, tsp, serving
+    label: text('label').notNull(), // e.g. "1 medium katori (150 g)"
+    equivalentValue: numeric('equivalent_value', { precision: 7, scale: 2 }).notNull(),
+    equivalentUnit: text('equivalent_unit').notNull().default('g'), // g or ml
+    isDefault: boolean('is_default').notNull().default(false),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('serving_sizes_food_idx').on(table.foodItemId)],
+);
+
+export const messMenus = pgTable(
+  'mess_menus',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date'),
+    isRecurringWeekly: boolean('is_recurring_weekly').notNull().default(true),
+    isActive: boolean('is_active').notNull().default(true),
+    sourceImportId: text('source_import_id').references(() => importedFiles.id, {
+      onDelete: 'set null',
+    }),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('mess_menus_user_idx').on(table.userId, table.startDate)],
+);
+
+export const messMenuItems = pgTable(
+  'mess_menu_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    menuId: text('menu_id')
+      .notNull()
+      .references(() => messMenus.id, { onDelete: 'cascade' }),
+    weekday: integer('weekday').notNull(), // 0=Sun .. 6=Sat
+    mealType: text('meal_type').notNull(), // breakfast, lunch, evening_snacks, dinner
+    dishName: text('dish_name').notNull(),
+    foodItemId: text('food_item_id').references(() => foodItems.id, { onDelete: 'set null' }),
+    servingInfo: text('serving_info').notNull().default(''),
+    alternatives: jsonb('alternatives').$type<string[]>().notNull().default([]),
+    isAvailable: boolean('is_available').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('mess_menu_items_menu_idx').on(table.menuId, table.weekday, table.mealType),
+    index('mess_menu_items_user_idx').on(table.userId),
+  ],
+);
+
+export const mealPlans = pgTable(
+  'meal_plans',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD
+    menuId: text('menu_id').references(() => messMenus.id, { onDelete: 'set null' }),
+    source: text('source').notNull().default('manual'), // manual, ai_suggestion
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('meal_plans_user_date_idx').on(table.userId, table.date)],
+);
+
+export const mealPlanItems = pgTable(
+  'meal_plan_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => mealPlans.id, { onDelete: 'cascade' }),
+    mealType: text('meal_type').notNull(), // breakfast, lunch, evening_snacks, dinner
+    foodItemId: text('food_item_id').references(() => foodItems.id, { onDelete: 'set null' }),
+    itemName: text('item_name').notNull(),
+    quantity: numeric('quantity', { precision: 7, scale: 2 }).notNull().default('1'),
+    unit: text('unit').notNull().default('serving'),
+    caloriesKcal: numeric('calories_kcal', { precision: 7, scale: 1 }).notNull().default('0'),
+    proteinG: numeric('protein_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    carbsG: numeric('carbs_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    fatG: numeric('fat_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    fibreG: numeric('fibre_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    sourceLabel: text('source_label').notNull().default('ai_estimate'),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('meal_plan_items_plan_idx').on(table.planId)],
+);
+
+export const mealLogs = pgTable(
+  'meal_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD
+    mealType: text('meal_type').notNull(), // breakfast, lunch, evening_snacks, dinner
+    source: text('source').notNull().default('mess'), // mess, outside, home, saved_meal
+    messMenuId: text('mess_menu_id').references(() => messMenus.id, { onDelete: 'set null' }),
+    totalCaloriesKcal: numeric('total_calories_kcal', { precision: 7, scale: 1 }).notNull().default('0'),
+    totalProteinG: numeric('total_protein_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    totalCarbsG: numeric('total_carbs_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    totalFatG: numeric('total_fat_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    totalFibreG: numeric('total_fibre_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    loggedAt: text('logged_at').notNull().default(''), // HH:mm
+    notes: text('notes').notNull().default(''),
+    clientUpdatedAt: text('client_updated_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('meal_logs_user_date_idx').on(table.userId, table.date),
+    index('meal_logs_user_date_type_idx').on(table.userId, table.date, table.mealType),
+  ],
+);
+
+export const mealLogItems = pgTable(
+  'meal_log_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    mealLogId: text('meal_log_id')
+      .notNull()
+      .references(() => mealLogs.id, { onDelete: 'cascade' }),
+    foodItemId: text('food_item_id').references(() => foodItems.id, { onDelete: 'set null' }),
+    itemName: text('item_name').notNull(),
+    quantity: numeric('quantity', { precision: 7, scale: 2 }).notNull().default('1'),
+    unit: text('unit').notNull().default('serving'),
+    gramsOrMl: numeric('grams_or_ml', { precision: 7, scale: 2 }),
+    caloriesKcal: numeric('calories_kcal', { precision: 7, scale: 1 }).notNull().default('0'),
+    proteinG: numeric('protein_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    carbsG: numeric('carbs_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    fatG: numeric('fat_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    fibreG: numeric('fibre_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    sugarG: numeric('sugar_g', { precision: 6, scale: 1 }),
+    sodiumMg: numeric('sodium_mg', { precision: 7, scale: 1 }),
+    sourceLabel: text('source_label').notNull().default('recipe_estimate'), // verified, recipe_estimate, ai_estimate, user_entered
+    confidence: text('confidence').notNull().default('medium'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('meal_log_items_log_idx').on(table.mealLogId)],
+);
+
+export const skippedMeals = pgTable(
+  'skipped_meals',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    mealType: text('meal_type').notNull(), // breakfast, lunch, evening_snacks, dinner
+    reason: text('reason').notNull().default('busy'), // busy, not_hungry, food_unavailable, ate_earlier, unwell, other
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('skipped_meals_user_date_type_idx').on(table.userId, table.date, table.mealType),
+  ],
+);
+
+export const hydrationLogs = pgTable(
+  'hydration_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    amountMl: integer('amount_ml').notNull(),
+    containerLabel: text('container_label').notNull().default('Glass'),
+    loggedAt: text('logged_at').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('hydration_logs_user_date_idx').on(table.userId, table.date)],
+);
+
+export const savedMeals = pgTable(
+  'saved_meals',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    defaultMealType: text('default_meal_type').notNull().default('lunch'),
+    items: jsonb('items')
+      .$type<
+        Array<{
+          foodItemId?: string | null;
+          itemName: string;
+          quantity: number;
+          unit: string;
+          gramsOrMl?: number | null;
+          caloriesKcal: number;
+          proteinG: number;
+          carbsG: number;
+          fatG: number;
+          fibreG: number;
+          sourceLabel: string;
+          confidence: string;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    totalCaloriesKcal: numeric('total_calories_kcal', { precision: 7, scale: 1 }).notNull().default('0'),
+    totalProteinG: numeric('total_protein_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    totalCarbsG: numeric('total_carbs_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    totalFatG: numeric('total_fat_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    totalFibreG: numeric('total_fibre_g', { precision: 6, scale: 1 }).notNull().default('0'),
+    useCount: integer('use_count').notNull().default(0),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('saved_meals_user_idx').on(table.userId)],
+);
+

@@ -21,12 +21,15 @@ import {
   habitCompletions,
   habits,
   haircareLogs,
+  hydrationLogs,
   jobApplications,
   journalEntries,
   kathakSessions,
   languagePractice,
   languageTracks,
   learningResources,
+  mealLogItems,
+  mealLogs,
   notificationPreferences,
   notifications,
   profiles,
@@ -38,6 +41,7 @@ import {
   skills,
   skillTracks,
   skincareLogs,
+  skippedMeals,
   sleepLogs,
   syncMetadata,
   tasks,
@@ -721,6 +725,135 @@ router.post('/sync', async (req: AuthRequest, res) => {
               })
               .onConflictDoNothing();
           }
+        } else if (op.entityType === 'meal_log') {
+          if (op.method === 'DELETE') {
+            await db.delete(mealLogs).where(and(eq(mealLogs.id, op.entityId), eq(mealLogs.userId, uid)));
+            results.push({ opId: op.opId, status: 'applied' });
+          } else {
+            const p = (op.payload || {}) as Record<string, unknown>;
+            const [existing] = await db
+              .select()
+              .from(mealLogs)
+              .where(and(eq(mealLogs.id, op.entityId), eq(mealLogs.userId, uid)))
+              .limit(1);
+            if (existing && op.clientUpdatedAt && existing.updatedAt && new Date(existing.updatedAt).getTime() > new Date(op.clientUpdatedAt).getTime() + 2000) {
+              results.push({ opId: op.opId, status: 'conflict', serverRecord: existing, reason: 'A newer meal log exists on the server.' });
+              continue;
+            }
+            const items = Array.isArray(p['items']) ? (p['items'] as Array<Record<string, unknown>>) : [];
+            const totals = {
+              cal: items.reduce((a, i) => a + Number(i['caloriesKcal'] || 0), 0),
+              pro: items.reduce((a, i) => a + Number(i['proteinG'] || 0), 0),
+              carb: items.reduce((a, i) => a + Number(i['carbsG'] || 0), 0),
+              fat: items.reduce((a, i) => a + Number(i['fatG'] || 0), 0),
+              fib: items.reduce((a, i) => a + Number(i['fibreG'] || 0), 0),
+            };
+            const date = String(p['date'] || new Date().toISOString().slice(0, 10)).slice(0, 10);
+            const mealType = ['breakfast', 'lunch', 'evening_snacks', 'dinner'].includes(String(p['mealType'] || ''))
+              ? String(p['mealType'])
+              : 'lunch';
+            await db.delete(skippedMeals).where(and(eq(skippedMeals.userId, uid), eq(skippedMeals.date, date), eq(skippedMeals.mealType, mealType)));
+            if (existing) {
+              await db
+                .update(mealLogs)
+                .set({
+                  date,
+                  mealType,
+                  source: String(p['source'] || 'mess'),
+                  totalCaloriesKcal: totals.cal.toFixed(1),
+                  totalProteinG: totals.pro.toFixed(1),
+                  totalCarbsG: totals.carb.toFixed(1),
+                  totalFatG: totals.fat.toFixed(1),
+                  totalFibreG: totals.fib.toFixed(1),
+                  notes: String(p['notes'] || '').slice(0, 500),
+                  clientUpdatedAt: String(op.clientUpdatedAt || new Date().toISOString()),
+                  updatedAt: new Date(),
+                })
+                .where(eq(mealLogs.id, op.entityId));
+              await db.delete(mealLogItems).where(eq(mealLogItems.mealLogId, op.entityId));
+            } else {
+              await db.insert(mealLogs).values({
+                id: op.entityId,
+                userId: uid,
+                date,
+                mealType,
+                source: String(p['source'] || 'mess'),
+                messMenuId: typeof p['messMenuId'] === 'string' ? p['messMenuId'] : null,
+                totalCaloriesKcal: totals.cal.toFixed(1),
+                totalProteinG: totals.pro.toFixed(1),
+                totalCarbsG: totals.carb.toFixed(1),
+                totalFatG: totals.fat.toFixed(1),
+                totalFibreG: totals.fib.toFixed(1),
+                loggedAt: String(p['loggedAt'] || '').slice(0, 10),
+                notes: String(p['notes'] || '').slice(0, 500),
+                clientUpdatedAt: String(op.clientUpdatedAt || new Date().toISOString()),
+              });
+            }
+            if (items.length > 0) {
+              await db.insert(mealLogItems).values(
+                items.slice(0, 30).map((it) => ({
+                  id: genId('mli'),
+                  userId: uid,
+                  mealLogId: op.entityId,
+                  foodItemId: typeof it['foodItemId'] === 'string' ? it['foodItemId'] : null,
+                  itemName: String(it['itemName'] || 'Food').slice(0, 160),
+                  quantity: Number(it['quantity'] || 1).toFixed(2),
+                  unit: String(it['unit'] || 'serving').slice(0, 30),
+                  gramsOrMl: it['gramsOrMl'] ? Number(it['gramsOrMl']).toFixed(2) : null,
+                  caloriesKcal: Number(it['caloriesKcal'] || 0).toFixed(1),
+                  proteinG: Number(it['proteinG'] || 0).toFixed(1),
+                  carbsG: Number(it['carbsG'] || 0).toFixed(1),
+                  fatG: Number(it['fatG'] || 0).toFixed(1),
+                  fibreG: Number(it['fibreG'] || 0).toFixed(1),
+                  sourceLabel: String(it['sourceLabel'] || 'recipe_estimate').slice(0, 30),
+                  confidence: String(it['confidence'] || 'medium').slice(0, 20),
+                })),
+              );
+            }
+            results.push({ opId: op.opId, status: 'applied' });
+          }
+        } else if (op.entityType === 'skipped_meal') {
+          if (op.method === 'DELETE') {
+            await db.delete(skippedMeals).where(and(eq(skippedMeals.id, op.entityId), eq(skippedMeals.userId, uid)));
+          } else {
+            const p = (op.payload || {}) as Record<string, unknown>;
+            const date = String(p['date'] || new Date().toISOString().slice(0, 10)).slice(0, 10);
+            const mealType = String(p['mealType'] || 'lunch').slice(0, 30);
+            await db
+              .insert(skippedMeals)
+              .values({
+                id: op.entityId,
+                userId: uid,
+                date,
+                mealType,
+                reason: String(p['reason'] || 'other').slice(0, 40),
+                notes: String(p['notes'] || '').slice(0, 500),
+              })
+              .onConflictDoUpdate({
+                target: [skippedMeals.userId, skippedMeals.date, skippedMeals.mealType],
+                set: { reason: String(p['reason'] || 'other').slice(0, 40), notes: String(p['notes'] || '').slice(0, 500), updatedAt: new Date() },
+              });
+          }
+          results.push({ opId: op.opId, status: 'applied' });
+        } else if (op.entityType === 'hydration_log') {
+          if (op.method === 'DELETE') {
+            await db.delete(hydrationLogs).where(and(eq(hydrationLogs.id, op.entityId), eq(hydrationLogs.userId, uid)));
+          } else {
+            const p = (op.payload || {}) as Record<string, unknown>;
+            await db
+              .insert(hydrationLogs)
+              .values({
+                id: op.entityId,
+                userId: uid,
+                date: String(p['date'] || new Date().toISOString().slice(0, 10)).slice(0, 10),
+                amountMl: Math.max(25, Math.min(3000, Math.round(Number(p['amountMl'] || 250)))),
+                containerLabel: String(p['containerLabel'] || 'Glass').slice(0, 50),
+                loggedAt: String(p['loggedAt'] || '').slice(0, 10),
+                notes: String(p['notes'] || '').slice(0, 200),
+              })
+              .onConflictDoNothing();
+          }
+          results.push({ opId: op.opId, status: 'applied' });
         } else {
           results.push({ opId: op.opId, status: 'applied' });
         }

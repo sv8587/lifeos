@@ -8,12 +8,21 @@ import {
   goals,
   habitCompletions,
   habits,
+  hydrationLogs,
   importedFiles,
   journalEntries,
+  mealLogItems,
+  mealLogs,
+  messMenuItems,
+  messMenus,
+  nutritionProfiles,
+  nutritionalTargets,
   profiles,
+  skippedMeals,
   tasks,
   userPreferences,
 } from '../db/schema.ts';
+import { desc } from 'drizzle-orm';
 import { requireAuth, type AuthRequest } from '../middleware/auth.ts';
 import { aiProvider, AiServiceError } from './aiProvider.ts';
 
@@ -56,7 +65,24 @@ router.post('/plan', async (req: AuthRequest, res) => {
       return;
     }
 
-    const [profileRows, prefRows, evtRows, taskRows, goalRows, habitRows, compRows, historyRows] = await Promise.all([
+    const [
+      profileRows,
+      prefRows,
+      evtRows,
+      taskRows,
+      goalRows,
+      habitRows,
+      compRows,
+      historyRows,
+      nutProfRows,
+      nutTargetRows,
+      menuRows,
+      menuItemRows,
+      mealLogRows,
+      mealLogItemRows,
+      skipRows,
+      hydrationRows,
+    ] = await Promise.all([
       db.select().from(profiles).where(eq(profiles.uid, uid)).limit(1),
       db.select().from(userPreferences).where(eq(userPreferences.userId, uid)).limit(1),
       db.select().from(calendarEvents).where(and(eq(calendarEvents.userId, uid), eq(calendarEvents.date, today))),
@@ -65,10 +91,43 @@ router.post('/plan', async (req: AuthRequest, res) => {
       db.select().from(habits).where(eq(habits.userId, uid)),
       db.select().from(habitCompletions).where(and(eq(habitCompletions.userId, uid), eq(habitCompletions.date, today))),
       db.select().from(aiConversations).where(eq(aiConversations.userId, uid)).orderBy(asc(aiConversations.createdAt)),
+      db.select().from(nutritionProfiles).where(eq(nutritionProfiles.userId, uid)).limit(1),
+      db
+        .select()
+        .from(nutritionalTargets)
+        .where(and(eq(nutritionalTargets.userId, uid), eq(nutritionalTargets.isActive, true)))
+        .orderBy(desc(nutritionalTargets.createdAt))
+        .limit(1),
+      db.select().from(messMenus).where(eq(messMenus.userId, uid)).orderBy(desc(messMenus.startDate)),
+      db.select().from(messMenuItems).where(eq(messMenuItems.userId, uid)),
+      db.select().from(mealLogs).where(and(eq(mealLogs.userId, uid), eq(mealLogs.date, today))),
+      db.select().from(mealLogItems).where(eq(mealLogItems.userId, uid)),
+      db.select().from(skippedMeals).where(and(eq(skippedMeals.userId, uid), eq(skippedMeals.date, today))),
+      db.select().from(hydrationLogs).where(and(eq(hydrationLogs.userId, uid), eq(hydrationLogs.date, today))),
     ]);
 
     const pref = prefRows[0];
     const doneHabitIds = new Set(compRows.filter((c) => c.mode !== 'skipped').map((c) => c.habitId));
+
+    const activeMenus = menuRows.filter((m) => m.isActive);
+    const matchingMenu =
+      activeMenus
+        .filter((m) => m.startDate <= today && (!m.endDate || m.endDate >= today))
+        .sort((a, b) => (a.startDate < b.startDate ? 1 : -1))[0] ?? activeMenus[0] ?? null;
+    const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+    const todayMenuDishes = matchingMenu
+      ? menuItemRows
+          .filter((i) => i.menuId === matchingMenu.id && i.weekday === weekday && i.isAvailable)
+          .map((i) => ({ mealType: i.mealType, dishName: i.dishName, servingInfo: i.servingInfo }))
+      : [];
+    const nutTarget = nutTargetRows[0] ?? null;
+    const nutProfile = nutProfRows[0] ?? null;
+    const itemsByLog = new Map<string, string[]>();
+    for (const item of mealLogItemRows) {
+      const arr = itemsByLog.get(item.mealLogId) ?? [];
+      arr.push(`${item.quantity} ${item.unit} ${item.itemName}`);
+      itemsByLog.set(item.mealLogId, arr);
+    }
 
     const plan = await aiProvider.planDay(
       message,
@@ -105,6 +164,27 @@ router.post('/plan', async (req: AuthRequest, res) => {
           minimumVersion: h.minimumVersion,
           doneToday: doneHabitIds.has(h.id),
         })),
+        nutrition: {
+          hasTargets: Boolean(nutTarget),
+          caloriesTarget: nutTarget?.caloriesKcal ?? null,
+          proteinTargetG: nutTarget?.proteinG ? Number(nutTarget.proteinG) : null,
+          fibreTargetG: nutTarget?.fibreG ? Number(nutTarget.fibreG) : null,
+          waterTargetMl: nutTarget?.waterMl ?? null,
+          dietaryPreference: nutProfile?.dietaryPreference ?? 'unspecified',
+          allergies: Array.isArray(nutProfile?.allergies) ? (nutProfile.allergies as string[]) : [],
+          consumedCalories: Math.round(mealLogRows.reduce((a, l) => a + Number(l.totalCaloriesKcal), 0)),
+          consumedProteinG: +mealLogRows.reduce((a, l) => a + Number(l.totalProteinG), 0).toFixed(1),
+          consumedFibreG: +mealLogRows.reduce((a, l) => a + Number(l.totalFibreG), 0).toFixed(1),
+          waterMl: hydrationRows.reduce((a, h) => a + h.amountMl, 0),
+          loggedMealsToday: mealLogRows.map((l) => ({
+            mealType: l.mealType,
+            source: l.source,
+            calories: Math.round(Number(l.totalCaloriesKcal)),
+            items: itemsByLog.get(l.id) ?? [],
+          })),
+          skippedMealsToday: skipRows.map((s) => ({ mealType: s.mealType, reason: s.reason })),
+          activeMessMenuToday: todayMenuDishes,
+        },
       },
       historyRows.slice(-6).map((h) => ({ role: h.role, content: h.content })),
     );
@@ -120,7 +200,13 @@ router.post('/plan', async (req: AuthRequest, res) => {
       })
       .returning();
 
-    const hasProposal = plan.proposedTasks.length > 0 || plan.proposedSchedule.length > 0;
+    const proposedMeals = Array.isArray(plan.proposedMeals) ? plan.proposedMeals : [];
+    const proposedSkippedMeals = Array.isArray(plan.proposedSkippedMeals) ? plan.proposedSkippedMeals : [];
+    const hasProposal =
+      plan.proposedTasks.length > 0 ||
+      plan.proposedSchedule.length > 0 ||
+      proposedMeals.length > 0 ||
+      proposedSkippedMeals.length > 0;
     const [assistantMsg] = await db
       .insert(aiConversations)
       .values({
@@ -134,6 +220,8 @@ router.post('/plan', async (req: AuthRequest, res) => {
           items: plan.proposedSchedule,
           reasoning: plan.reasoning,
           suggestedMinimumMode: plan.suggestedMinimumMode,
+          proposedMeals,
+          proposedSkippedMeals,
         },
         approvalStatus: hasProposal ? 'pending' : 'none',
       })
@@ -169,11 +257,25 @@ router.post('/approve-plan/:messageId', async (req: AuthRequest, res) => {
       : Array.isArray(msg.proposedTasks)
         ? msg.proposedTasks
         : [];
-    const schedulePayload = msg.proposedSchedule as { items?: Array<Record<string, unknown>> } | null;
+    const schedulePayload = msg.proposedSchedule as {
+      items?: Array<Record<string, unknown>>;
+      proposedMeals?: Array<Record<string, unknown>>;
+      proposedSkippedMeals?: Array<Record<string, unknown>>;
+    } | null;
     const proposedEvents = Array.isArray(req.body?.selectedEvents)
       ? req.body.selectedEvents
       : Array.isArray(schedulePayload?.items)
         ? schedulePayload.items
+        : [];
+    const proposedMeals = Array.isArray(req.body?.selectedMeals)
+      ? req.body.selectedMeals
+      : Array.isArray(schedulePayload?.proposedMeals)
+        ? schedulePayload.proposedMeals
+        : [];
+    const proposedSkippedMeals = Array.isArray(req.body?.selectedSkippedMeals)
+      ? req.body.selectedSkippedMeals
+      : Array.isArray(schedulePayload?.proposedSkippedMeals)
+        ? schedulePayload.proposedSkippedMeals
         : [];
 
     const createdTasks = [];
@@ -220,12 +322,101 @@ router.post('/approve-plan/:messageId', async (req: AuthRequest, res) => {
       createdEvents.push(created);
     }
 
+    const validMealTypes = new Set(['breakfast', 'lunch', 'evening_snacks', 'dinner']);
+    const validMealSources = new Set(['mess', 'outside', 'home']);
+    const validSkipReasons = new Set(['busy', 'not_hungry', 'food_unavailable', 'ate_earlier', 'unwell', 'other']);
+    const createdMeals = [];
+    for (const ml of proposedMeals.slice(0, 10)) {
+      const mealType = validMealTypes.has(String(ml?.mealType || '')) ? String(ml.mealType) : 'lunch';
+      const source = validMealSources.has(String(ml?.source || '')) ? String(ml.source) : 'outside';
+      const mealDate = /^\d{4}-\d{2}-\d{2}$/.test(String(ml?.date || '')) ? String(ml.date) : new Date().toISOString().slice(0, 10);
+      const rawItems = Array.isArray(ml?.items) ? (ml.items as Array<Record<string, unknown>>) : [];
+      if (rawItems.length === 0) continue;
+
+      const items = rawItems.slice(0, 25).map((it) => ({
+        itemName: String(it?.itemName || 'Food item').slice(0, 160),
+        quantity: Math.max(0.05, Number(it?.quantity || 1)),
+        unit: String(it?.unit || 'serving').slice(0, 30),
+        caloriesKcal: Math.max(0, Number(it?.caloriesKcal || 0)),
+        proteinG: Math.max(0, Number(it?.proteinG || 0)),
+        carbsG: Math.max(0, Number(it?.carbsG || 0)),
+        fatG: Math.max(0, Number(it?.fatG || 0)),
+        fibreG: Math.max(0, Number(it?.fibreG || 0)),
+        confidence: ['high', 'medium', 'low'].includes(String(it?.confidence || '')) ? String(it.confidence) : 'medium',
+      }));
+
+      await db
+        .delete(skippedMeals)
+        .where(and(eq(skippedMeals.userId, uid), eq(skippedMeals.date, mealDate), eq(skippedMeals.mealType, mealType)));
+
+      const logId = genId('ml');
+      const [savedLog] = await db
+        .insert(mealLogs)
+        .values({
+          id: logId,
+          userId: uid,
+          date: mealDate,
+          mealType,
+          source,
+          totalCaloriesKcal: items.reduce((a, i) => a + i.caloriesKcal, 0).toFixed(1),
+          totalProteinG: items.reduce((a, i) => a + i.proteinG, 0).toFixed(1),
+          totalCarbsG: items.reduce((a, i) => a + i.carbsG, 0).toFixed(1),
+          totalFatG: items.reduce((a, i) => a + i.fatG, 0).toFixed(1),
+          totalFibreG: items.reduce((a, i) => a + i.fibreG, 0).toFixed(1),
+          loggedAt: new Date().toTimeString().slice(0, 5),
+          notes: 'Approved from AI Planner',
+        })
+        .returning();
+
+      await db.insert(mealLogItems).values(
+        items.map((it) => ({
+          id: genId('mli'),
+          userId: uid,
+          mealLogId: logId,
+          itemName: it.itemName,
+          quantity: it.quantity.toFixed(2),
+          unit: it.unit,
+          caloriesKcal: it.caloriesKcal.toFixed(1),
+          proteinG: it.proteinG.toFixed(1),
+          carbsG: it.carbsG.toFixed(1),
+          fatG: it.fatG.toFixed(1),
+          fibreG: it.fibreG.toFixed(1),
+          sourceLabel: 'ai_estimate',
+          confidence: it.confidence,
+        })),
+      );
+      createdMeals.push(savedLog);
+    }
+
+    const createdSkippedMeals = [];
+    for (const sk of proposedSkippedMeals.slice(0, 6)) {
+      const mealType = validMealTypes.has(String(sk?.mealType || '')) ? String(sk.mealType) : 'lunch';
+      const reason = validSkipReasons.has(String(sk?.reason || '')) ? String(sk.reason) : 'other';
+      const skipDate = /^\d{4}-\d{2}-\d{2}$/.test(String(sk?.date || '')) ? String(sk.date) : new Date().toISOString().slice(0, 10);
+      const [row] = await db
+        .insert(skippedMeals)
+        .values({
+          id: genId('skp'),
+          userId: uid,
+          date: skipDate,
+          mealType,
+          reason,
+          notes: 'Approved from AI Planner',
+        })
+        .onConflictDoUpdate({
+          target: [skippedMeals.userId, skippedMeals.date, skippedMeals.mealType],
+          set: { reason, updatedAt: new Date() },
+        })
+        .returning();
+      createdSkippedMeals.push(row);
+    }
+
     await db
       .update(aiConversations)
       .set({ approvalStatus: 'approved' })
       .where(and(eq(aiConversations.id, messageId), eq(aiConversations.userId, uid)));
 
-    res.json({ ok: true, createdTasks, createdEvents });
+    res.json({ ok: true, createdTasks, createdEvents, createdMeals, createdSkippedMeals });
   } catch (err) {
     console.error('Approve AI plan error:', err);
     res.status(500).json({ error: 'Failed to save approved plan.' });

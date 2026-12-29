@@ -23,13 +23,44 @@ interface ProposedEvent {
   reason?: string;
 }
 
+interface ProposedMealItem {
+  itemName: string;
+  quantity: number;
+  unit: string;
+  caloriesKcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  fibreG: number;
+  confidence: string;
+}
+
+interface ProposedMeal {
+  date: string;
+  mealType: string;
+  source: string;
+  items: ProposedMealItem[];
+}
+
+interface ProposedSkippedMeal {
+  date: string;
+  mealType: string;
+  reason: string;
+}
+
 interface ConversationMsg {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   toneMode: string;
   proposedTasks?: ProposedTask[] | null;
-  proposedSchedule?: { items?: ProposedEvent[]; reasoning?: string; suggestedMinimumMode?: boolean } | null;
+  proposedSchedule?: {
+    items?: ProposedEvent[];
+    reasoning?: string;
+    suggestedMinimumMode?: boolean;
+    proposedMeals?: ProposedMeal[];
+    proposedSkippedMeals?: ProposedSkippedMeal[];
+  } | null;
   approvalStatus: 'none' | 'pending' | 'approved' | 'dismissed';
   createdAt: string;
 }
@@ -37,9 +68,12 @@ interface ConversationMsg {
 const STARTER_PROMPTS = [
   'I have two assignments, need to practise DSA, wash my hair and work on my project. Plan the rest of my day.',
   'I missed my morning routine and feel overwhelmed. Help me adjust today realistically.',
-  'I have been procrastinating on my personal project. Help me start with one small step.',
-  'I have a free afternoon. What should I work on?',
-  'Break my full-stack learning goal into realistic weekly milestones.',
+  'What can I eat from today’s mess menu?',
+  'Log my breakfast. I had poha and milk.',
+  'I skipped lunch.',
+  'How much protein have I consumed?',
+  'Suggest dinner based on what I ate today.',
+  'Show my weekly nutrition report.',
 ];
 
 export const AiPlannerView: React.FC = () => {
@@ -108,12 +142,14 @@ export const AiPlannerView: React.FC = () => {
         body: JSON.stringify({
           selectedTasks: msg.proposedTasks || [],
           selectedEvents: msg.proposedSchedule?.items || [],
+          selectedMeals: msg.proposedSchedule?.proposedMeals || [],
+          selectedSkippedMeals: msg.proposedSchedule?.proposedSkippedMeals || [],
         }),
       });
       if (!res.ok) throw new Error();
       setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, approvalStatus: 'approved' } : m)));
       await hydrate();
-      pushToast('Approved plan saved to your tasks and calendar.', 'success');
+      pushToast('Approved plan saved.', 'success');
     } catch {
       pushToast('Failed to save approved plan.', 'error');
     } finally {
@@ -193,7 +229,11 @@ export const AiPlannerView: React.FC = () => {
                 )}
               </div>
 
-              {m.role === 'assistant' && ((m.proposedTasks?.length ?? 0) > 0 || (m.proposedSchedule?.items?.length ?? 0) > 0) && (
+              {m.role === 'assistant' &&
+                ((m.proposedTasks?.length ?? 0) > 0 ||
+                  (m.proposedSchedule?.items?.length ?? 0) > 0 ||
+                  (m.proposedSchedule?.proposedMeals?.length ?? 0) > 0 ||
+                  (m.proposedSchedule?.proposedSkippedMeals?.length ?? 0) > 0) && (
                 <div className="rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-4 max-w-2xl space-y-4">
                   {(m.proposedTasks?.length ?? 0) > 0 && (
                     <div>
@@ -222,6 +262,47 @@ export const AiPlannerView: React.FC = () => {
                               <span className="font-medium text-stone-900 dark:text-stone-100">{ev.title}</span>
                             </div>
                             <span className="text-stone-500 shrink-0">{ev.eventType}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(m.proposedSchedule?.proposedMeals?.length ?? 0) > 0 && (
+                    <div>
+                      <h3 className="text-xs font-semibold text-stone-700 dark:text-stone-300 mb-2">Proposed meal log (AI estimate)</h3>
+                      <ul className="divide-y divide-stone-100 dark:divide-stone-800 text-xs">
+                        {m.proposedSchedule!.proposedMeals!.map((ml, idx) => {
+                          const totalCal = Math.round(ml.items.reduce((a, i) => a + Number(i.caloriesKcal || 0), 0));
+                          const totalPro = Math.round(ml.items.reduce((a, i) => a + Number(i.proteinG || 0), 0) * 10) / 10;
+                          return (
+                            <li key={idx} className="py-2 space-y-0.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-stone-900 dark:text-stone-100 capitalize">
+                                  {ml.mealType.replace('_', ' ')} · {ml.source}
+                                </span>
+                                <span className="font-mono-num text-stone-500">
+                                  ~{totalCal} kcal · {totalPro}g P
+                                </span>
+                              </div>
+                              <p className="text-stone-500">
+                                {ml.items.map((i) => `${i.quantity} ${i.unit} ${i.itemName}`).join(', ')}
+                              </p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(m.proposedSchedule?.proposedSkippedMeals?.length ?? 0) > 0 && (
+                    <div>
+                      <h3 className="text-xs font-semibold text-stone-700 dark:text-stone-300 mb-2">Proposed skipped meal note</h3>
+                      <ul className="divide-y divide-stone-100 dark:divide-stone-800 text-xs">
+                        {m.proposedSchedule!.proposedSkippedMeals!.map((sk, idx) => (
+                          <li key={idx} className="py-1.5 flex items-center justify-between gap-2 text-stone-600 dark:text-stone-400">
+                            <span className="capitalize">{sk.mealType.replace('_', ' ')} ({sk.date})</span>
+                            <span>Reason: {sk.reason.replace('_', ' ')}</span>
                           </li>
                         ))}
                       </ul>
