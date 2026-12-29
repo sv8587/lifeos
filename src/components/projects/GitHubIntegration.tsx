@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, GitBranch, GitFork, RefreshCw, Star, Unlink } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import { useAppStore } from '../../store/useAppStore';
@@ -60,6 +60,17 @@ export const GitHubIntegration: React.FC = () => {
   const [syncing, setSyncing] = useState(false);
   const [filter, setFilter] = useState<'all' | 'tracked' | 'active' | 'archived' | 'private' | 'public' | 'issues'>('all');
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
+  const popupRef = useRef<Window | null>(null);
+  const pollRef = useRef<number | null>(null);
+
+  const callbackOriginMismatch = useMemo(() => {
+    if (!status?.callbackUrl) return false;
+    try {
+      return new URL(status.callbackUrl).origin !== window.location.origin;
+    } catch {
+      return false;
+    }
+  }, [status?.callbackUrl]);
 
   const load = async () => {
     const [stRes, tlRes] = await Promise.all([
@@ -77,7 +88,13 @@ export const GitHubIntegration: React.FC = () => {
     load();
     const onMsg = (ev: MessageEvent) => {
       if (ev.origin !== window.location.origin) return;
+      if (popupRef.current && ev.source && ev.source !== popupRef.current) return;
       if (ev.data?.type === 'LIFEOS_OAUTH_RESULT' && ev.data?.provider === 'github') {
+        if (pollRef.current !== null) {
+          window.clearInterval(pollRef.current);
+          pollRef.current = null;
+        }
+        popupRef.current = null;
         setConnecting(false);
         if (ev.data.ok) {
           pushToast(`Connected GitHub as @${ev.data.username}. Syncing repositories...`, 'success');
@@ -88,20 +105,42 @@ export const GitHubIntegration: React.FC = () => {
       }
     };
     window.addEventListener('message', onMsg);
-    return () => window.removeEventListener('message', onMsg);
+    return () => {
+      window.removeEventListener('message', onMsg);
+      if (pollRef.current !== null) {
+        window.clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
   }, []);
 
   const handleConnect = async () => {
     setConnecting(true);
     try {
-      const res = await authFetch(`/api/integrations/github/auth-url?includePrivate=${includePrivate}`);
+      const res = await authFetch(`/api/integrations/github/auth-url?includePrivate=${includePrivate}`, {
+        credentials: 'include',
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not start GitHub sign-in');
       const popup = window.open(data.url, 'github_oauth', 'width=560,height=700,noopener=no');
       if (!popup) {
         setConnecting(false);
         pushToast('Popup was blocked by the browser. Allow popups to connect GitHub.', 'error');
+        return;
       }
+      popupRef.current = popup;
+      if (pollRef.current !== null) window.clearInterval(pollRef.current);
+      pollRef.current = window.setInterval(() => {
+        if (popup.closed) {
+          if (pollRef.current !== null) {
+            window.clearInterval(pollRef.current);
+            pollRef.current = null;
+          }
+          popupRef.current = null;
+          setConnecting(false);
+          load();
+        }
+      }, 600);
     } catch (err) {
       setConnecting(false);
       pushToast(err instanceof Error ? err.message : 'Connection failed', 'error');
@@ -209,6 +248,16 @@ export const GitHubIntegration: React.FC = () => {
             <p>
               Add <span className="font-mono">GITHUB_CLIENT_ID</span> and <span className="font-mono">GITHUB_CLIENT_SECRET</span> in Settings &gt; Secrets, using callback URL:{' '}
               <span className="font-mono break-all">{status.callbackUrl}</span>
+            </p>
+          </div>
+        )}
+
+        {status && callbackOriginMismatch && (
+          <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-[11px] text-amber-500 space-y-1">
+            <p className="font-medium">OAuth hostname mismatch detected.</p>
+            <p>
+              You are viewing <span className="font-mono break-all">{window.location.origin}</span>, but the backend OAuth callback is set to{' '}
+              <span className="font-mono break-all">{status.callbackUrl}</span>. Open LifeOS on that same domain before connecting GitHub so the security cookie is sent to the callback.
             </p>
           </div>
         )}

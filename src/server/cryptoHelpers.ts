@@ -1,4 +1,7 @@
 import crypto from 'crypto';
+import { and, eq, gt, lt } from 'drizzle-orm';
+import { db } from '../db/index.ts';
+import { oauthStates } from '../db/schema.ts';
 
 // ---------------------------------------------------------------------------
 // AES-256-GCM Token Encryption at Rest (no hardcoded secrets)
@@ -48,66 +51,105 @@ export function decryptSecret(ciphertext: string, iv: string, tag: string): stri
 }
 
 // ---------------------------------------------------------------------------
-// OAuth Pending State Registry (bound to browser-side HttpOnly nonce cookie)
+// OAuth Pending State Registry (PostgreSQL-backed, multi-instance-safe,
+// bound to browser-side HttpOnly oauth_state_nonce cookie)
 // ---------------------------------------------------------------------------
 
-export interface PendingOAuthState {
-  nonceHash: string;
-  userId: string;
-  provider: 'github';
-  expiresAt: number;
-}
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
-const OAUTH_STATES_SLOT = '__lifeosOAuthPendingStates__';
+export type OAuthStateFailureReason =
+  | 'missing_state'
+  | 'nonce_cookie_missing'
+  | 'state_not_found'
+  | 'state_expired'
+  | 'nonce_mismatch'
+  | 'provider_mismatch';
 
-function getPendingStates(): Map<string, PendingOAuthState> {
-  const g = globalThis as Record<string, unknown>;
-  if (!g[OAUTH_STATES_SLOT]) {
-    g[OAUTH_STATES_SLOT] = new Map<string, PendingOAuthState>();
-  }
-  return g[OAUTH_STATES_SLOT] as Map<string, PendingOAuthState>;
-}
+export type ConsumeOAuthStateResult =
+  | { ok: true; userId: string; provider: string; redirectUri: string }
+  | { ok: false; reason: OAuthStateFailureReason };
 
 export function sha256Hex(value: string): string {
-  return crypto.createHash('sha256').update(value).digest('hex');
+  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
 export function safeEqualStrings(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-export function createOAuthState(userId: string, provider: 'github' = 'github'): {
-  state: string;
-  nonce: string;
-} {
-  const store = getPendingStates();
-  const now = Date.now();
-  for (const [k, v] of store.entries()) {
-    if (v.expiresAt <= now) store.delete(k);
-  }
-  const state = crypto.randomBytes(24).toString('base64url');
-  const nonce = crypto.randomBytes(24).toString('base64url');
-  store.set(state, {
+export async function createOAuthState(
+  userId: string,
+  redirectUri: string,
+  provider: 'github' = 'github',
+): Promise<{ state: string; nonce: string }> {
+  const now = new Date();
+  // Best-effort opportunistic cleanup of expired entries
+  await db.delete(oauthStates).where(lt(oauthStates.expiresAt, now)).catch(() => undefined);
+
+  const state = crypto.randomBytes(32).toString('base64url');
+  const nonce = crypto.randomBytes(32).toString('base64url');
+  const expiresAt = new Date(now.getTime() + OAUTH_STATE_TTL_MS);
+
+  await db.insert(oauthStates).values({
+    stateHash: sha256Hex(state),
     nonceHash: sha256Hex(nonce),
     userId,
     provider,
-    expiresAt: now + 10 * 60 * 1000,
+    redirectUri,
+    expiresAt,
   });
+
   return { state, nonce };
 }
 
-export function consumeOAuthState(state: string, nonceCookie: string): PendingOAuthState | null {
-  const store = getPendingStates();
-  const entry = store.get(state);
-  if (!entry) return null;
-  store.delete(state);
-  if (entry.expiresAt <= Date.now()) return null;
-  if (!nonceCookie) return null;
-  if (!safeEqualStrings(sha256Hex(nonceCookie), entry.nonceHash)) return null;
-  return entry;
+export async function consumeOAuthState(
+  state: string,
+  nonceCookie: string,
+  expectedProvider: 'github' = 'github',
+): Promise<ConsumeOAuthStateResult> {
+  if (!state) return { ok: false, reason: 'missing_state' };
+  // Do NOT delete a valid pending state on a cookie-less request (e.g. link preview/prefetch).
+  if (!nonceCookie) return { ok: false, reason: 'nonce_cookie_missing' };
+
+  const stateHash = sha256Hex(state);
+  const now = new Date();
+
+  // Atomically consume single-use row only if unexpired
+  const [consumed] = await db
+    .delete(oauthStates)
+    .where(and(eq(oauthStates.stateHash, stateHash), gt(oauthStates.expiresAt, now)))
+    .returning();
+
+  if (!consumed) {
+    const [expired] = await db
+      .select({ stateHash: oauthStates.stateHash })
+      .from(oauthStates)
+      .where(eq(oauthStates.stateHash, stateHash))
+      .limit(1);
+    if (expired) {
+      await db.delete(oauthStates).where(eq(oauthStates.stateHash, stateHash)).catch(() => undefined);
+      return { ok: false, reason: 'state_expired' };
+    }
+    return { ok: false, reason: 'state_not_found' };
+  }
+
+  if (consumed.provider !== expectedProvider) {
+    return { ok: false, reason: 'provider_mismatch' };
+  }
+
+  if (!safeEqualStrings(sha256Hex(nonceCookie), consumed.nonceHash)) {
+    return { ok: false, reason: 'nonce_mismatch' };
+  }
+
+  return {
+    ok: true,
+    userId: consumed.userId,
+    provider: consumed.provider,
+    redirectUri: consumed.redirectUri,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -127,6 +169,28 @@ export function getAppBaseUrl(): string {
     return `http://localhost:${process.env['PORT'] || 3000}`;
   }
   return raw.replace(/\/+$/, '');
+}
+
+export function getAllowedOrigins(): Set<string> {
+  const origins = new Set<string>();
+  const addOrigin = (raw: string | undefined) => {
+    const trimmed = raw?.trim();
+    if (!trimmed || trimmed === 'MY_APP_URL') return;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        origins.add(parsed.origin);
+      }
+    } catch {
+      // Ignore invalid origin entries
+    }
+  };
+  addOrigin(getAppBaseUrl());
+  const extra = process.env['ALLOWED_ORIGINS'] || '';
+  for (const part of extra.split(',')) {
+    addOrigin(part);
+  }
+  return origins;
 }
 
 export function sanitizeHttpUrl(url: unknown): string {

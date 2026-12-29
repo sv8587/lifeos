@@ -135,32 +135,60 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
   const oauthErr = typeof req.query['error'] === 'string' ? req.query['error'] : '';
   const cookies = (req as Request & { cookies?: Record<string, string> }).cookies || {};
   const nonceCookie = cookies['oauth_state_nonce'] || '';
-
-  res.clearCookie('oauth_state_nonce', {
+  const cookieAttrs = {
     httpOnly: true,
     secure: true,
-    sameSite: 'none',
+    sameSite: 'none' as const,
     path: '/',
-  });
+  };
 
   if (oauthErr) {
+    res.clearCookie('oauth_state_nonce', cookieAttrs);
+    console.warn('[oauth:github] callback denied by provider', { hasCode: Boolean(code), hasState: Boolean(state) });
     res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Authorization was cancelled or denied.' }));
     return;
   }
   if (!code || !state) {
+    console.warn('[oauth:github] callback missing query params', { hasCode: Boolean(code), hasState: Boolean(state), hasNonceCookie: Boolean(nonceCookie) });
     res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Missing authorization code or state.' }));
     return;
   }
 
-  const pending = consumeOAuthState(state, nonceCookie);
-  if (!pending) {
-    res.status(400).send(popupHtml({ ok: false, provider: 'github', error: 'Invalid or expired OAuth state. Please try connecting again.' }));
+  let pending;
+  try {
+    pending = await consumeOAuthState(state, nonceCookie, 'github');
+  } catch (err) {
+    console.error('[oauth:github] state lookup error', err);
+    res.status(500).send(popupHtml({ ok: false, provider: 'github', error: 'Could not verify OAuth state. Please try again.' }));
     return;
   }
 
+  if (!pending.ok) {
+    console.warn('[oauth:github] state validation failed', {
+      reason: pending.reason,
+      hasCode: true,
+      hasState: true,
+      hasNonceCookie: Boolean(nonceCookie),
+      callbackHost: req.headers['x-forwarded-host'] || req.headers['host'] || 'unknown',
+    });
+    if (pending.reason !== 'nonce_cookie_missing') {
+      res.clearCookie('oauth_state_nonce', cookieAttrs);
+    }
+    const friendlyError =
+      pending.reason === 'nonce_cookie_missing'
+        ? 'Browser security cookie was missing on the callback. Make sure you start GitHub sign-in from the exact same domain as the registered callback URL and allow cookies for this site.'
+        : pending.reason === 'state_expired'
+          ? 'OAuth session expired. Please try connecting GitHub again.'
+          : 'Invalid or expired OAuth state. Please try connecting again.';
+    res.status(400).send(popupHtml({ ok: false, provider: 'github', error: friendlyError }));
+    return;
+  }
+
+  res.clearCookie('oauth_state_nonce', cookieAttrs);
+
   const clientId = process.env['GITHUB_CLIENT_ID']?.trim() || '';
   const clientSecret = process.env['GITHUB_CLIENT_SECRET']?.trim() || '';
-  const redirectUri = `${getAppBaseUrl()}/auth/callback`;
+  const redirectUri = pending.redirectUri || `${getAppBaseUrl()}/auth/callback`;
 
   try {
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
@@ -365,27 +393,32 @@ router.get('/github/auth-url', async (req: AuthRequest, res) => {
     });
     return;
   }
-  const includePrivate = req.query['includePrivate'] === 'true';
-  const scope = includePrivate ? 'read:user repo' : 'read:user public_repo';
-  const { state, nonce } = createOAuthState(req.user!.uid, 'github');
+  try {
+    const includePrivate = req.query['includePrivate'] === 'true';
+    const scope = includePrivate ? 'read:user repo' : 'read:user public_repo';
+    const redirectUri = `${getAppBaseUrl()}/auth/callback`;
+    const { state, nonce } = await createOAuthState(req.user!.uid, redirectUri, 'github');
 
-  res.cookie('oauth_state_nonce', nonce, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    path: '/',
-    maxAge: 10 * 60 * 1000,
-  });
+    res.cookie('oauth_state_nonce', nonce, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      path: '/',
+      maxAge: 10 * 60 * 1000,
+    });
 
-  const redirectUri = `${getAppBaseUrl()}/auth/callback`;
-  const params = new URLSearchParams({
-    client_id: process.env['GITHUB_CLIENT_ID']!.trim(),
-    redirect_uri: redirectUri,
-    scope,
-    state,
-    allow_signup: 'false',
-  });
-  res.json({ url: `https://github.com/login/oauth/authorize?${params.toString()}`, scope, redirectUri });
+    const params = new URLSearchParams({
+      client_id: process.env['GITHUB_CLIENT_ID']!.trim(),
+      redirect_uri: redirectUri,
+      scope,
+      state,
+      allow_signup: 'false',
+    });
+    res.json({ url: `https://github.com/login/oauth/authorize?${params.toString()}`, scope, redirectUri });
+  } catch (err) {
+    console.error('[oauth:github] failed to initiate oauth state', err);
+    res.status(500).json({ error: 'Failed to start GitHub authorization.' });
+  }
 });
 
 router.delete('/github/disconnect', async (req: AuthRequest, res) => {

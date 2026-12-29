@@ -13,6 +13,7 @@ import learningRoutes from './src/server/learningRoutes.ts';
 import integrationsRoutes, { handleGitHubOAuthCallback, handleGitHubWebhook } from './src/server/integrationsRoutes.ts';
 import routinesRoutes from './src/server/routinesRoutes.ts';
 import aiRoutes from './src/server/aiRoutes.ts';
+import { getAllowedOrigins } from './src/server/cryptoHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,6 +44,24 @@ app.use('/api/ai', (req, res, next) => {
 });
 
 app.use(cookieParser());
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin) {
+    const allowedOrigins = getAllowedOrigins();
+    if (allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(allowedOrigins.has(origin) ? 204 : 403).end();
+      return;
+    }
+  }
+  next();
+});
 app.use(
   express.json({
     limit: '8mb',

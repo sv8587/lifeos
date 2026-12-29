@@ -1521,6 +1521,22 @@ export const integrationSyncLogs = pgTable(
   (table) => [index('integration_sync_logs_user_idx').on(table.userId, table.provider)],
 );
 
+export const oauthStates = pgTable(
+  'oauth_states',
+  {
+    stateHash: text('state_hash').primaryKey(),
+    nonceHash: text('nonce_hash').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    provider: text('provider').notNull().default('github'),
+    redirectUri: text('redirect_uri').notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('oauth_states_expires_idx').on(table.expiresAt)],
+);
+
 // ---------------------------------------------------------------------------
 // Module 1: French & Duolingo Activity Logs
 // ---------------------------------------------------------------------------
