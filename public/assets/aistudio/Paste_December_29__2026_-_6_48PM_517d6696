@@ -1,0 +1,1055 @@
+# Build a Complete AI-Powered Personal Productivity and Life Management Application
+
+Act as a senior product designer, UX architect, full-stack engineer, database architect and AI engineer.
+
+Design and build a production-ready, fully functional personal productivity application. This must be a real application with a working frontend, backend, database, authentication, AI integration, notifications and offline synchronisation.
+
+Do not create merely a static dashboard or UI prototype. Every visible feature, button, form, filter, tracker and interaction must work.
+
+The application should function as a personal operating system that helps its user manage academics, career development, projects, health, self-care, habits, languages, hobbies and personal goals in one integrated workspace.
+
+---
+
+# 1. Product vision
+
+Build a personalised productivity platform that helps the user:
+
+- Stay consistent with academic responsibilities.
+- Develop practical, industry-relevant CSE skills.
+- Manage projects, internships, clubs, hackathons and freelancing.
+- Improve health, fitness, sleep and self-care routines.
+- Learn Tamil and French.
+- Maintain hobbies and personal interests.
+- Overcome procrastination and perfectionism.
+- Track measurable progress over time.
+- Plan realistic days without becoming overwhelmed.
+
+The application should actively help the user decide what deserves attention instead of simply displaying a long list of tasks.
+
+Core philosophy:
+
+**Consistency over perfection. Progress over planning. Sustainable productivity over burnout.**
+
+Working product name: use a configurable placeholder, such as "LifeOS". The product name, logo, theme and branding must be editable.
+
+# 2. User profile and initial configuration
+
+Create an onboarding process that collects and saves:
+
+## Routine
+- Target wake-up time: 6:00 AM.
+- Target bedtime: 11:00 PM.
+- Productive work capacity: 5–6 hours per day.
+- Preferred work style: enjoys working at night.
+- Personal care, hobbies and relaxation: 2–3 hours daily.
+- College starts January 7, 2027; exact timetable and subjects will be added later.
+
+## Current responsibilities
+All should be available as active categories:
+- College and Semester 4.
+- SIH and hackathons.
+- Club responsibilities.
+- Kathak classes and practice.
+- Internship and job applications.
+- Personal projects.
+- DSA and coding practice.
+- Freelancing and earning.
+- Interview preparation.
+
+Do not invent Semester 4 subjects. Let the user add them later or import a timetable.
+
+## Goals
+Initial goals should include:
+- Develop practical CSE and software engineering skills.
+- Build and launch personal projects.
+- Start freelancing.
+- Explore starting an independent venture.
+- Learn Tamil.
+- Learn French.
+- Work towards a 10 kg weight-loss goal through sustainable lifestyle habits.
+- Improve sleep consistency.
+- Improve skincare and haircare routines.
+
+Allow the user to edit priorities, deadlines, target dates and goals at any time.
+
+# 3. Application navigation
+
+Create a responsive application with the following main navigation:
+
+1. Dashboard
+2. AI Planner
+3. Calendar
+4. Tasks
+5. Academics
+6. Career & Skills
+7. Projects & Freelancing
+8. Health & Fitness
+9. Self-care & Habits
+10. Language Learning
+11. Journal
+12. Analytics
+13. Settings
+
+Use a collapsible sidebar on desktop and a mobile-friendly bottom navigation or navigation drawer.
+
+The navigation must remain easy to understand. Avoid overcrowding the interface.
+
+# 4. Dashboard
+
+Create a detailed, personalised dashboard.
+
+The dashboard should include:
+
+## Welcome section
+- Dynamic greeting based on local time.
+- Current date and day.
+- A short personalised AI message.
+- Daily focus or intention.
+- Quick task capture.
+
+## Today's overview
+Display:
+- Top three priorities.
+- Total scheduled tasks.
+- Completed tasks.
+- Remaining tasks.
+- Planned focus hours.
+- Actual focus hours.
+- Habit completion.
+- Upcoming classes and events.
+
+## Today's schedule
+Display a timeline of:
+- College classes.
+- Study sessions.
+- Coding practice.
+- Project work.
+- Freelancing.
+- Exercise and yoga.
+- Self-care.
+- Breaks.
+- Hobbies.
+- Sleep routine.
+
+Allow users to edit, reschedule and complete items.
+
+## Progress widgets
+- Daily productivity score.
+- Weekly completion rate.
+- Habit consistency.
+- Focus-time statistics.
+- Goal progress.
+- Sleep consistency.
+- Fitness trend.
+
+## Quick actions
+- Add a task.
+- Ask AI to plan the day.
+- Start a focus session.
+- Log a habit.
+- Add a journal entry.
+- Record weight.
+- Add an event.
+
+All dashboard widgets must be individually configurable. Allow users to rearrange, hide, resize and restore widgets.
+
+# 5. AI productivity assistant
+
+This is one of the application's most important features.
+
+Create an integrated AI assistant that understands natural-language requests.
+
+Example:
+
+"I have two assignments, need to practise DSA, wash my hair and work on my project. Plan the rest of my day."
+
+The assistant must:
+1. Understand the user's request.
+2. Identify individual tasks.
+3. Identify deadlines and dependencies where provided.
+4. Estimate durations, clearly marking estimates as estimates.
+5. Check the user's existing calendar.
+6. Consider recurring habits and commitments.
+7. Respect the user's available time.
+8. Prioritise urgent and important tasks.
+9. Generate a realistic schedule.
+10. Allow the user to review and approve it.
+
+Additional examples:
+- "Remind me to submit the assignment tomorrow."
+- "I have a free afternoon. What should I work on?"
+- "I missed my morning routine. Help me adjust today."
+- "Break my full-stack learning goal into weekly milestones."
+- "I have an exam next week. Create a revision plan."
+- "I have been procrastinating on my project. Help me start."
+- "Plan my week around my college timetable."
+
+## AI personality
+
+The AI should have an adaptive personality.
+
+When the user is overwhelmed:
+- Be empathetic and supportive.
+- Reduce the day's workload.
+- Suggest minimum versions of habits.
+- Help identify the next manageable action.
+- Avoid guilt and excessive motivational language.
+
+When the user is repeatedly avoiding tasks:
+- Be direct and firm.
+- Identify patterns of procrastination.
+- Encourage starting with a small action.
+- Challenge unrealistic planning.
+- Encourage accountability without being insulting.
+
+## AI planning rules
+
+- Never schedule more work than the user's realistic capacity.
+- Reserve time for meals, breaks, commuting and rest.
+- Respect fixed classes and commitments.
+- Account for the user's preference for evening work while protecting the 11 PM bedtime target.
+- Avoid filling every free minute.
+- Prioritise tasks with deadlines.
+- Balance academic, career and personal development.
+- Do not schedule every long-term goal every day.
+- Rotate learning areas across the week.
+- Include buffer time.
+- Do not automatically overwrite an existing schedule.
+
+When a task is missed, suggest a revised schedule and wait for user approval.
+
+The assistant should explain why it prioritised a task when asked.
+
+## AI provider architecture
+
+Use a secure server-side AI integration.
+
+- Never expose API keys in frontend code.
+- Store credentials in environment variables.
+- Use a provider abstraction so the model provider can be changed.
+- Support structured JSON responses for task extraction and scheduling.
+- Validate AI-generated tasks and schedules before saving.
+- Handle timeouts, errors, rate limits and unavailable AI services.
+- Keep the application usable when AI is unavailable.
+
+Do not fabricate AI responses or display fake loading-success states.
+
+# 6. Smart task management
+
+Create a complete task-management system.
+
+Each task should support:
+- Title.
+- Description.
+- Category.
+- Subcategory.
+- Priority.
+- Deadline.
+- Start date.
+- Estimated duration.
+- Actual duration.
+- Status.
+- Recurrence.
+- Reminders.
+- Notes.
+- Tags.
+- Related project or goal.
+- Dependencies.
+- Completion date.
+
+Task statuses:
+- Inbox.
+- Not started.
+- In progress.
+- Completed.
+- Deferred.
+- Cancelled.
+
+Priority levels:
+- Critical.
+- High.
+- Medium.
+- Low.
+
+Task creation methods:
+
+### Quick capture
+A simple input that allows the user to add a task in seconds.
+
+### Natural-language entry
+Allow the AI to interpret a sentence and create a task with extracted details.
+
+### Recurring tasks
+Support daily, weekly, monthly and custom recurrence.
+
+### File import
+Support importing relevant information from PDFs, spreadsheets and images.
+
+### Carry-forward
+At the end of the day:
+- Identify incomplete tasks.
+- Ask whether they should be rescheduled, deferred or removed.
+- Suggest suitable future time slots.
+- Preserve task history.
+
+Create filters for category, priority, status, date and project.
+
+Include calendar, list and kanban views.
+
+# 7. Smart calendar and timetable management
+
+Build a complete calendar with:
+- Day view.
+- Week view.
+- Month view.
+- Agenda view.
+
+Allow users to create fixed events and flexible tasks.
+
+## Timetable import
+
+Allow users to upload:
+- PDF timetables.
+- Images.
+- Screenshots.
+- Spreadsheet timetables.
+
+Use OCR or AI document extraction to identify:
+- Subject.
+- Day.
+- Start time.
+- End time.
+- Location, if available.
+- Recurring pattern.
+
+Show the extracted timetable for user confirmation before saving it.
+
+Never automatically save uncertain timetable entries.
+
+Support recurring classes, holidays, timetable changes and cancelled classes.
+
+Allow manual correction of imported data.
+
+# 8. Academics module
+
+Create an academic workspace.
+
+Support:
+- Semester management.
+- Subject management.
+- Assignment tracking.
+- Exam schedules.
+- Notes and study sessions.
+- Attendance tracking.
+- Practical and laboratory work.
+- Revision schedules.
+- Academic performance tracking.
+
+Each subject should have:
+- Name.
+- Faculty.
+- Credits, if known.
+- Colour.
+- Class schedule.
+- Assignments.
+- Exams.
+- Notes.
+- Resources.
+- Progress.
+
+Allow the user to add Semester 4 subjects once confirmed.
+
+Create an exam-preparation planner that can break a syllabus into topics and schedule revision sessions.
+
+Do not invent academic marks, attendance or syllabus content.
+
+# 9. Career and technical skill development
+
+Build a structured career-development module.
+
+Include these nine learning tracks:
+
+1. Full-stack development.
+2. AI, machine learning and generative AI.
+3. Data structures and algorithms.
+4. DevOps, cloud and deployment.
+5. Cybersecurity.
+6. System design and backend engineering.
+7. Open-source contributions.
+8. Freelancing and client work.
+9. Building and launching products.
+
+## Skill roadmap
+
+Each learning track should contain:
+- Beginner, intermediate and advanced levels.
+- Skills and subskills.
+- Learning milestones.
+- Learning resources.
+- Practical exercises.
+- Projects.
+- Progress tracking.
+- Completion criteria.
+- Estimated learning time.
+- Weekly targets.
+
+The user should be able to add, edit and remove resources and milestones.
+
+## Practical learning
+
+Prioritise implementation over passive course consumption.
+
+Track:
+- Tutorials completed.
+- Concepts understood.
+- Coding exercises.
+- GitHub repositories.
+- Projects built.
+- Deployments.
+- Open-source contributions.
+- Portfolio additions.
+
+Include a weekly learning plan that rotates different skills instead of expecting the user to study all nine areas daily.
+
+Create a DSA tracker with:
+- Problem name.
+- Platform.
+- Topic.
+- Difficulty.
+- Date attempted.
+- Status.
+- Solution link.
+- Notes.
+- Revisit date.
+
+# 10. Projects, internships and freelancing
+
+Create a dedicated workspace for projects and professional opportunities.
+
+## Project management
+Track:
+- Project name.
+- Description.
+- Technology stack.
+- Status.
+- Deadlines.
+- Milestones.
+- Tasks.
+- Repository URL.
+- Deployment URL.
+- Documentation.
+- Notes.
+
+Statuses:
+- Idea.
+- Planning.
+- In progress.
+- On hold.
+- Completed.
+- Launched.
+
+## Internship and job application tracker
+
+Track:
+- Company.
+- Role.
+- Application date.
+- Deadline.
+- Application status.
+- Job description.
+- Resume version.
+- Interview date.
+- Follow-up date.
+- Notes.
+
+## Freelancing tracker
+
+Track:
+- Potential clients.
+- Leads.
+- Services offered.
+- Proposals.
+- Client communications.
+- Project scope.
+- Delivery deadlines.
+- Payments.
+- Revenue.
+- Portfolio work.
+
+Include a dedicated venture workspace for recording business ideas, validating concepts and tracking progress.
+
+# 11. Health and fitness
+
+Create a personal health and fitness dashboard.
+
+## Weight tracking
+- Initial weight.
+- Current weight.
+- Target weight.
+- Weight history.
+- Weekly trend.
+- Progress chart.
+- Optional measurements.
+
+Initial goal: work towards losing 10 kg.
+
+Use sustainable progress tracking. Do not recommend crash diets, extreme calorie restriction or unsafe weight-loss methods.
+
+Weight data must be private and editable.
+
+## Activity tracking
+- Workouts.
+- Exercise type.
+- Duration.
+- Steps, if manually entered or integrated with a supported source.
+- Weekly activity.
+- Exercise streaks.
+
+## Sleep tracking
+- Target bedtime: 11 PM.
+- Target wake-up time: 6 AM.
+- Actual bedtime.
+- Actual wake-up time.
+- Sleep duration.
+- Sleep consistency.
+
+Use clear trend visualisations.
+
+Do not present the application as a medical diagnostic tool.
+
+# 12. Self-care and habit tracking
+
+Create separate skincare, haircare, yoga and personal-care routines.
+
+## Daily anchors
+
+These should be treated as important recurring routines rather than optional tasks.
+
+- Morning yoga.
+- Morning skincare.
+- Evening skincare.
+- Basic haircare.
+- Journaling.
+- Sleep preparation.
+
+## Minimum-day mode
+
+Every important habit should have a normal and minimum version.
+
+Examples:
+- Yoga: normal session or 7-minute minimum.
+- Skincare: complete routine or 5-minute minimum.
+- Haircare: normal care or 2-minute minimum.
+- Journaling: full entry or 5-minute reflection.
+
+If the minimum version is completed, record it as a minimum completion rather than a failure.
+
+## Routine customisation
+
+Support:
+- Daily routines.
+- Weekly routines.
+- Custom schedules.
+- Reminders.
+- Routine checklists.
+- Completion history.
+
+Allow the user to modify routines as their needs change.
+
+Do not prescribe medical skincare or haircare treatments.
+
+# 13. Language learning
+
+Create separate Tamil and French learning workspaces.
+
+Each should support beginner-to-advanced progression.
+
+Include:
+- Learning levels.
+- Vocabulary.
+- Common phrases.
+- Pronunciation practice.
+- Grammar.
+- Listening practice.
+- Reading practice.
+- Writing practice.
+- Speaking practice.
+- Quizzes.
+- Revision sessions.
+- Milestones.
+
+Support daily learning goals and spaced repetition.
+
+Allow vocabulary cards and personal notes.
+
+Use AI to generate practice exercises and explanations, with appropriate validation.
+
+Do not claim that generated pronunciation or translations are perfect. Allow corrections and feedback.
+
+# 14. Kathak and hobbies
+
+Create a dedicated hobby tracker.
+
+Support:
+- Kathak practice sessions.
+- Class schedules.
+- Repertoire.
+- Theory preparation.
+- Practical preparation.
+- Performance preparation.
+- Practice notes.
+- Milestones.
+- Other hobbies.
+
+Allow new hobbies to be added.
+
+# 15. Journaling and reflection
+
+Create a private journaling module.
+
+Features:
+- Daily journal entries.
+- Mood tracking.
+- Gratitude.
+- Daily highlights.
+- Challenges.
+- Tomorrow's priorities.
+- Weekly reflection.
+
+Allow entries to be edited and deleted.
+
+Journal content must remain private and must not be exposed to other users.
+
+AI summaries should only be generated when explicitly requested or enabled by the user.
+
+# 16. Motivation and accountability
+
+Build a motivation system with:
+
+- Streaks.
+- Achievement badges.
+- XP.
+- Levels.
+- Milestones.
+- Progress charts.
+- Weekly reports.
+- AI check-ins.
+- Personal records.
+
+Reward meaningful consistency, not merely the number of tasks completed.
+
+Avoid punishing the user for missing days.
+
+Include a weekly reflection showing:
+- What was completed.
+- What was postponed.
+- Which habits improved.
+- What caused interruptions.
+- Where time was spent.
+- What should change next week.
+
+# 17. Notifications and reminders
+
+Provide custom reminders for:
+- Tasks.
+- Classes.
+- Assignments.
+- Exams.
+- Habits.
+- Yoga.
+- Skincare.
+- Haircare.
+- Exercise.
+- Language learning.
+- Projects.
+- Meetings.
+- Deadlines.
+- Sleep preparation.
+
+Allow custom reminder times and repeat patterns.
+
+Support:
+- In-app notifications.
+- Browser push notifications where permission is granted.
+- Installable PWA notifications where supported.
+
+Include:
+- Quiet hours.
+- Notification categories.
+- Snooze.
+- Mark complete.
+- Reminder frequency controls.
+- Notification preferences.
+
+Avoid sending duplicate notifications.
+
+Respect the user's device and browser notification permissions.
+
+# 18. Analytics and insights
+
+Create a dedicated analytics dashboard.
+
+Display:
+- Daily and weekly productivity.
+- Task completion rate.
+- Focus time.
+- Category-wise time allocation.
+- Habit consistency.
+- Skill development progress.
+- Project progress.
+- Weight trend.
+- Sleep trend.
+- Language learning progress.
+
+Provide meaningful charts and filters.
+
+The productivity score must be transparent and should not penalise rest, illness or planned breaks.
+
+Include weekly and monthly reports.
+
+Allow data export.
+
+# 19. UI/UX and visual design
+
+The application must look polished, modern and premium.
+
+Design direction:
+- Fully customisable themes.
+- Custom colour palettes.
+- Font selection.
+- Light and dark modes.
+- Customisable widgets.
+- Detailed dashboard.
+- Clean navigation.
+- Rounded cards.
+- Consistent spacing.
+- Thoughtful typography.
+- Subtle animations.
+- Accessible contrast.
+- Responsive layouts.
+
+Allow users to personalise:
+- Primary colour.
+- Secondary colour.
+- Accent colour.
+- Background.
+- Typography.
+- Card style.
+- Dashboard arrangement.
+- Navigation preferences.
+
+The interface must not feel like a generic admin dashboard.
+
+Use clear visual hierarchy. Make important information immediately accessible without overwhelming the user.
+
+Build for:
+- Desktop.
+- Tablet.
+- Mobile.
+
+# 20. Technical architecture
+
+Use a maintainable, production-ready architecture.
+
+Recommended starting stack:
+
+## Frontend
+- React.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- A reusable component system.
+- React Router.
+- Zustand or an equivalent predictable state-management solution.
+- TanStack Query for server state.
+
+## Backend and database
+Use Supabase as the initial backend platform:
+- Supabase Auth.
+- PostgreSQL.
+- Row Level Security.
+- Supabase Storage.
+- Secure server-side functions for privileged operations and AI integrations.
+
+Use proper relational tables rather than storing the entire application in one JSON document.
+
+## PWA and offline support
+- Installable PWA.
+- Service worker.
+- IndexedDB for local data.
+- Offline task creation and editing.
+- Local queue for pending synchronisation.
+- Automatic sync after reconnection.
+- Conflict handling.
+- Clear sync status indicators.
+
+Do not assume that service-worker caching alone provides offline data persistence.
+
+Use stable IDs and timestamps to prevent duplicate records during synchronisation.
+
+## Backend security
+- Enforce Row Level Security on all personal data.
+- Validate all input server-side.
+- Protect API keys.
+- Use secure authentication.
+- Restrict file uploads.
+- Validate file types and sizes.
+- Prevent users from accessing other users' data.
+- Avoid exposing service-role credentials.
+- Implement sensible rate limits.
+
+## Database design
+
+Create separate, properly related tables for:
+
+- profiles
+- user_preferences
+- goals
+- goal_milestones
+- tasks
+- task_dependencies
+- task_reminders
+- calendar_events
+- recurring_rules
+- academic_semesters
+- academic_subjects
+- assignments
+- examinations
+- attendance_records
+- skill_tracks
+- skills
+- skill_milestones
+- learning_resources
+- dsa_problems
+- projects
+- project_milestones
+- job_applications
+- freelance_clients
+- freelance_proposals
+- freelance_payments
+- habits
+- habit_completions
+- routines
+- routine_items
+- fitness_logs
+- weight_logs
+- sleep_logs
+- skincare_logs
+- haircare_logs
+- yoga_logs
+- language_tracks
+- vocabulary
+- language_practice
+- kathak_sessions
+- journal_entries
+- focus_sessions
+- achievements
+- notifications
+- notification_preferences
+- weekly_reviews
+- imported_files
+- sync_metadata
+
+Use foreign keys, indexes, timestamps and suitable constraints.
+
+Use migrations and seed scripts.
+
+Add created_at and updated_at fields wherever appropriate.
+
+Every personal record must be associated with its authenticated owner.
+
+# 21. File handling and import
+
+Implement secure uploads for:
+- Timetables.
+- Academic documents.
+- Notes.
+- Images.
+- PDFs.
+- Spreadsheets.
+
+Provide a document-processing workflow that:
+1. Accepts an uploaded file.
+2. Validates the file.
+3. Extracts relevant content.
+4. Uses OCR or AI where appropriate.
+5. Displays extracted information.
+6. Allows user correction.
+7. Saves only after confirmation.
+
+Keep uploaded files private.
+
+# 22. Data export, backup and privacy
+
+Allow users to:
+- Export their personal data.
+- Export tasks and calendars.
+- Export goals and habits.
+- Export analytics.
+- Download journal entries.
+- Delete selected records.
+- Delete their account.
+
+Provide clear privacy controls.
+
+Do not expose personal information in logs.
+
+# 23. Settings
+
+Create a complete settings area.
+
+Include:
+- Profile.
+- Account security.
+- Theme.
+- Dashboard customisation.
+- Time zone.
+- Date and time format.
+- Week-start preference.
+- Notification settings.
+- Quiet hours.
+- Routine preferences.
+- AI preferences.
+- Data export.
+- Account deletion.
+
+Use Asia/Kolkata as the initial time-zone setting, but make it editable.
+
+# 24. Reliability and error handling
+
+Every feature must have:
+- Loading states.
+- Empty states.
+- Success states.
+- Error states.
+- Input validation.
+- Useful feedback.
+- Retry mechanisms where appropriate.
+
+Never silently lose user data.
+
+Handle:
+- Network failures.
+- Offline operation.
+- Authentication expiry.
+- AI service failures.
+- Database failures.
+- File-processing errors.
+- Synchronisation conflicts.
+- Notification permission denial.
+
+Provide clear feedback when data has not yet synchronised.
+
+# 25. Development and deployment requirements
+
+Build the application in logical phases, but maintain a working, integrated application throughout development.
+
+Phase 1:
+- Project setup.
+- Authentication.
+- Database.
+- Application shell.
+- User onboarding.
+- Dashboard.
+
+Phase 2:
+- Task management.
+- Calendar.
+- AI planner.
+- Timetable import.
+
+Phase 3:
+- Academics.
+- Career roadmaps.
+- Projects.
+- Freelancing.
+
+Phase 4:
+- Health.
+- Habits.
+- Self-care.
+- Language learning.
+- Kathak.
+- Journaling.
+
+Phase 5:
+- Notifications.
+- Analytics.
+- Gamification.
+- Offline support.
+- Synchronisation.
+
+Phase 6:
+- Security review.
+- Testing.
+- Performance optimisation.
+- Deployment.
+- Documentation.
+
+Do not postpone backend development until after the frontend is complete.
+
+Set up the database, migrations, authentication and API contracts early.
+
+Provide:
+- Complete source code.
+- Environment variable example file.
+- Database migrations.
+- Seed data.
+- Installation instructions.
+- Local development instructions.
+- Deployment instructions.
+- API documentation.
+- Testing instructions.
+
+Never commit secrets or credentials.
+
+# 26. Testing and acceptance criteria
+
+The application is not complete until the following work:
+
+1. A user can register, log in and log out.
+2. Personal data persists after refresh and across devices.
+3. Users cannot access other users' records.
+4. Tasks can be created, edited, completed and deleted.
+5. Natural-language task extraction works.
+6. AI schedules respect fixed calendar events.
+7. Rescheduling requires user approval.
+8. Timetable imports can be reviewed and corrected.
+9. Recurring tasks and habits work correctly.
+10. The skill roadmap stores milestones and progress.
+11. Fitness and sleep logs persist.
+12. Language-learning progress persists.
+13. Reminders trigger appropriately where supported.
+14. Offline changes synchronise after reconnection.
+15. Sync conflicts do not silently overwrite user data.
+16. Data export produces usable files.
+17. The application works on desktop and mobile.
+18. Every visible interactive element performs its intended action.
+19. Errors are handled without losing user data.
+20. The application remains usable when the AI provider is unavailable.
+
+Write automated tests for critical application flows, database access controls, scheduling logic and offline synchronisation.
+
+---
+
+# Final instruction
+
+Build this as a genuinely useful personal productivity platform, not a collection of disconnected modules.
+
+All modules must share the same task system, calendar, goals, reminders and analytics wherever appropriate.
+
+The AI assistant should understand the user's broader goals and help connect daily actions to long-term progress.
+
+Prioritise:
+1. Reliability.
+2. Ease of use.
+3. Real functionality.
+4. Data security.
+5. Sustainable productivity.
+6. Beautiful, customisable design.
+
+Start by presenting the proposed architecture, database relationships, application structure and development plan. Then implement the application incrementally, testing each module before proceeding.
+
+Do not claim a feature is complete unless it is implemented, connected to persistent data and tested.
+
+**The final result should be a fully functional, secure, offline-capable, AI-powered personal operating system.**

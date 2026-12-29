@@ -1,0 +1,191 @@
+import React, { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { authFetch } from '../lib/firebase';
+import { useAppStore } from '../store/useAppStore';
+
+interface HobbySession {
+  id: string;
+  hobbyName: string;
+  sessionType: string;
+  date: string;
+  durationMinutes: number;
+  topic: string;
+  notes: string;
+}
+
+export const HabitsView: React.FC = () => {
+  const habits = useAppStore((s) => s.habits);
+  const completions = useAppStore((s) => s.habitCompletions);
+  const logHabit = useAppStore((s) => s.logHabit);
+  const hydrate = useAppStore((s) => s.hydrate);
+  const pushToast = useAppStore((s) => s.pushToast);
+
+  const [tab, setTab] = useState<'anchors' | 'hobbies'>('anchors');
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('self_care');
+  const [normalVer, setNormalVer] = useState('');
+  const [minVer, setMinVer] = useState('');
+
+  const [hobbies, setHobbies] = useState<HobbySession[]>([]);
+  const [hobbyName, setHobbyName] = useState('Kathak');
+  const [sessionType, setSessionType] = useState('practice');
+  const [topic, setTopic] = useState('');
+  const [duration, setDuration] = useState('30');
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  const loadHobbies = async () => {
+    const res = await authFetch('/api/hobbies');
+    if (res.ok) {
+      const data = await res.json();
+      setHobbies(data.sessions || []);
+    }
+  };
+
+  useEffect(() => {
+    loadHobbies();
+  }, []);
+
+  const getTodayMode = (habitId: string) =>
+    completions.find((c) => c.habitId === habitId && c.date === today)?.mode;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Self-care, Habits & Hobbies</h1>
+        <p className="text-sm text-stone-600 dark:text-stone-400">
+          Minimum versions count as real completions. Showing up gently keeps consistency alive.
+        </p>
+      </div>
+
+      <div className="flex items-center gap-1 rounded-lg bg-stone-100 dark:bg-stone-900 p-1 w-fit">
+        <button type="button" onClick={() => setTab('anchors')} className={`px-3 py-1.5 rounded-md text-xs font-medium ${tab === 'anchors' ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'}`}>Daily anchors & routines</button>
+        <button type="button" onClick={() => setTab('hobbies')} className={`px-3 py-1.5 rounded-md text-xs font-medium ${tab === 'hobbies' ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'}`}>Kathak & hobbies</button>
+      </div>
+
+      {tab === 'anchors' ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {habits.map((h) => {
+              const mode = getTodayMode(h.id);
+              return (
+                <div key={h.id} className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 flex flex-col justify-between gap-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">{h.title}</h3>
+                      <p className="text-xs text-stone-500 mt-0.5 capitalize">
+                        {h.category.replace('_', ' ')} · Streak: <span className="font-mono-num">{h.streakCount}d</span> · Best: <span className="font-mono-num">{h.bestStreak}d</span>
+                      </p>
+                    </div>
+                    {!h.isDailyAnchor && (
+                      <button type="button" onClick={async () => { await authFetch(`/api/habits/${h.id}`, { method: 'DELETE' }); await hydrate(); }} className="text-stone-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                    )}
+                  </div>
+                  <div className="space-y-1 text-xs text-stone-600 dark:text-stone-400">
+                    <p><span className="font-medium text-stone-800 dark:text-stone-200">Normal:</span> {h.normalVersion}</p>
+                    <p><span className="font-medium text-stone-800 dark:text-stone-200">Minimum day:</span> {h.minimumVersion}</p>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
+                    <button
+                      type="button"
+                      onClick={() => logHabit(h.id, 'full')}
+                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors ${mode === 'full' ? 'bg-brand text-white' : 'border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'}`}
+                    >
+                      {mode === 'full' ? 'Full done' : 'Complete full'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => logHabit(h.id, 'minimum')}
+                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-colors ${mode === 'minimum' ? 'bg-amber-600 text-white' : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700'}`}
+                    >
+                      {mode === 'minimum' ? 'Minimum done' : 'Log minimum'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const res = await authFetch('/api/habits', {
+                method: 'POST',
+                body: JSON.stringify({ title: title.trim(), category, normalVersion: normalVer.trim(), minimumVersion: minVer.trim() }),
+              });
+              if (res.ok) {
+                setTitle(''); setNormalVer(''); setMinVer('');
+                pushToast('Habit added.', 'success');
+                await hydrate();
+              }
+            }}
+            className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3"
+          >
+            <h2 className="text-sm font-semibold">Add custom routine or habit</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Habit title" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs">
+                <option value="self_care">Self-care</option><option value="yoga">Yoga</option><option value="skincare">Skincare</option><option value="haircare">Haircare</option><option value="fitness">Fitness</option><option value="language">Language</option>
+              </select>
+              <input required value={normalVer} onChange={(e) => setNormalVer(e.target.value)} placeholder="Normal version" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
+              <input required value={minVer} onChange={(e) => setMinVer(e.target.value)} placeholder="Minimum-day version" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
+            </div>
+            <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white">Add habit</button>
+          </form>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const res = await authFetch('/api/hobbies', {
+                method: 'POST',
+                body: JSON.stringify({ hobbyName: hobbyName.trim(), sessionType, topic: topic.trim(), durationMinutes: Number(duration) }),
+              });
+              if (res.ok) {
+                setTopic('');
+                pushToast('Session logged.', 'success');
+                loadHobbies();
+              }
+            }}
+            className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 grid grid-cols-1 sm:grid-cols-5 gap-2.5"
+          >
+            <input required value={hobbyName} onChange={(e) => setHobbyName(e.target.value)} placeholder="Hobby (e.g. Kathak)" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
+            <select value={sessionType} onChange={(e) => setSessionType(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs">
+              <option value="practice">Practice</option>
+              <option value="class">Class</option>
+              <option value="repertoire">Repertoire</option>
+              <option value="theory">Theory prep</option>
+              <option value="performance">Performance prep</option>
+              <option value="milestone">Milestone</option>
+            </select>
+            <input required value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Focus / tatkaar / tukda / notes" className="sm:col-span-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
+            <div className="flex gap-2">
+              <input type="number" min="5" value={duration} onChange={(e) => setDuration(e.target.value)} className="w-16 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
+              <button type="submit" className="flex-1 rounded-lg bg-brand px-3 py-2 text-xs font-medium text-white">Log</button>
+            </div>
+          </form>
+
+          <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
+            {hobbies.length === 0 ? <p className="text-sm text-stone-500 text-center py-6">No Kathak or hobby sessions logged yet.</p> : (
+              <ul className="divide-y divide-stone-100 dark:divide-stone-800 text-sm">
+                {hobbies.map((s) => (
+                  <li key={s.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-medium">{s.hobbyName}: {s.topic}</p>
+                      <p className="text-xs text-stone-500 capitalize">{s.sessionType} · {s.durationMinutes} min</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono-num text-xs text-stone-400">{s.date}</span>
+                      <button type="button" onClick={async () => { await authFetch(`/api/hobbies/${s.id}`, { method: 'DELETE' }); loadHobbies(); }} className="text-stone-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

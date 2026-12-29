@@ -1,0 +1,505 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  Award,
+  Download,
+  Plus,
+  Target,
+  Trash2,
+} from 'lucide-react';
+import { authFetch } from '../lib/firebase';
+import { useAppStore } from '../store/useAppStore';
+
+export const AnalyticsView: React.FC = () => {
+  const profile = useAppStore((s) => s.profile);
+  const preferences = useAppStore((s) => s.preferences);
+  const tasks = useAppStore((s) => s.tasks);
+  const focusSessions = useAppStore((s) => s.focusSessions);
+  const habits = useAppStore((s) => s.habits);
+  const habitCompletions = useAppStore((s) => s.habitCompletions);
+  const skillTracks = useAppStore((s) => s.skillTracks);
+  const weightLogs = useAppStore((s) => s.weightLogs);
+  const sleepLogs = useAppStore((s) => s.sleepLogs);
+  const goals = useAppStore((s) => s.goals);
+  const achievements = useAppStore((s) => s.achievements);
+  const saveGoal = useAppStore((s) => s.saveGoal);
+  const updateGoal = useAppStore((s) => s.updateGoal);
+  const deleteGoal = useAppStore((s) => s.deleteGoal);
+  const pushToast = useAppStore((s) => s.pushToast);
+
+  const [newGoalTitle, setNewGoalTitle] = useState('');
+  const [newGoalCategory, setNewGoalCategory] = useState('Personal Projects');
+  const [newGoalDate, setNewGoalDate] = useState('');
+  const [exporting, setExporting] = useState<string | null>(null);
+
+  const isDark = preferences?.themeMode === 'dark';
+  const gridColor = isDark ? '#292524' : '#e7e5e4';
+  const tickColor = isDark ? '#a8a29e' : '#78716c';
+  const brandColor = preferences?.primaryColor || '#0f766e';
+  const accentColor = preferences?.accentColor || '#d97706';
+
+  const last7Days = useMemo(() => {
+    const days: string[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      days.push(d.toISOString().slice(0, 10));
+    }
+    return days;
+  }, []);
+
+  const taskCompletionData = useMemo(() => {
+    return last7Days.map((day) => {
+      const completed = tasks.filter(
+        (t) => t.status === 'completed' && t.completedAt?.slice(0, 10) === day,
+      ).length;
+      const focusMins = focusSessions
+        .filter((s) => s.date === day)
+        .reduce((acc, s) => acc + s.durationMinutes, 0);
+      return {
+        label: day.slice(5),
+        completed,
+        focusMins,
+      };
+    });
+  }, [last7Days, tasks, focusSessions]);
+
+  const habitStats = useMemo(() => {
+    const activeHabits = habits.filter((h) => h.isActive);
+    const totalSlots = activeHabits.length * 7;
+    if (totalSlots === 0) return { rate: 0, full: 0, minimum: 0 };
+    const daySet = new Set(last7Days);
+    const recent = habitCompletions.filter((c) => daySet.has(c.date) && c.mode !== 'skipped');
+    const full = recent.filter((c) => c.mode === 'full').length;
+    const minimum = recent.filter((c) => c.mode === 'minimum').length;
+    return {
+      rate: Math.min(100, Math.round((recent.length / totalSlots) * 100)),
+      full,
+      minimum,
+    };
+  }, [habits, habitCompletions, last7Days]);
+
+  const categoryFocus = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const fs of focusSessions) {
+      map.set(fs.category, (map.get(fs.category) || 0) + fs.durationMinutes);
+    }
+    return Array.from(map.entries())
+      .map(([category, minutes]) => ({ category, minutes }))
+      .sort((a, b) => b.minutes - a.minutes)
+      .slice(0, 6);
+  }, [focusSessions]);
+
+  const weightChartData = useMemo(
+    () => weightLogs.slice(-14).map((w) => ({ label: w.date.slice(5), weight: Number(w.weightKg) })),
+    [weightLogs],
+  );
+
+  const sleepChartData = useMemo(
+    () => sleepLogs.slice(-14).map((s) => ({ label: s.date.slice(5), hours: Number(s.durationHours) })),
+    [sleepLogs],
+  );
+
+  const totalCompletedTasks = tasks.filter((t) => t.status === 'completed').length;
+  const totalFocusMinutes = focusSessions.reduce((acc, s) => acc + s.durationMinutes, 0);
+  const xpProgress = (profile?.xp ?? 0) % 200;
+
+  // Transparent, gentle score: rewards task completions, focus, and showing up (minimum or full). Rest is never penalized.
+  const consistencyScore = useMemo(() => {
+    const completedLast7 = taskCompletionData.reduce((acc, d) => acc + d.completed, 0);
+    const taskPart = Math.min(35, completedLast7 * 5);
+    const habitPart = Math.round((habitStats.rate / 100) * 45);
+    const focusPart = Math.min(20, Math.round((taskCompletionData.reduce((acc, d) => acc + d.focusMins, 0) / 300) * 20));
+    return Math.min(100, taskPart + habitPart + focusPart);
+  }, [taskCompletionData, habitStats.rate]);
+
+  const handleAddGoal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGoalTitle.trim()) return;
+    await saveGoal({
+      title: newGoalTitle.trim(),
+      category: newGoalCategory,
+      targetDate: newGoalDate || null,
+      status: 'active',
+      progressPercent: 0,
+    });
+    setNewGoalTitle('');
+    setNewGoalDate('');
+    pushToast('Goal added.', 'success');
+  };
+
+  const handleExport = async (scope: 'all' | 'tasks' | 'goals' | 'journal') => {
+    setExporting(scope);
+    try {
+      const res = await authFetch(`/api/export?scope=${scope}`);
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `lifeos-export-${scope}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      pushToast(`Exported ${scope} data.`, 'success');
+    } catch {
+      pushToast('Could not export data.', 'error');
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">
+            Analytics & Goals
+          </h1>
+          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+            Progress trends across habits, focus, health, and career — rest is never penalized
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {(['all', 'tasks', 'goals', 'journal'] as const).map((scope) => (
+            <button
+              key={scope}
+              type="button"
+              onClick={() => handleExport(scope)}
+              disabled={exporting === scope}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exporting === scope ? 'Exporting...' : `Export ${scope}`}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="surface-card rounded-xl p-5">
+          <p className="text-xs text-stone-500 dark:text-stone-400">7-day consistency score</p>
+          <p className="mt-2 text-3xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+            {consistencyScore}
+          </p>
+          <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+            45% habits · 35% tasks · 20% focus
+          </p>
+        </div>
+        <div className="surface-card rounded-xl p-5">
+          <p className="text-xs text-stone-500 dark:text-stone-400">Habit show-up rate</p>
+          <p className="mt-2 text-3xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+            {habitStats.rate}%
+          </p>
+          <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+            {habitStats.full} full · {habitStats.minimum} minimum
+          </p>
+        </div>
+        <div className="surface-card rounded-xl p-5">
+          <p className="text-xs text-stone-500 dark:text-stone-400">Tasks completed</p>
+          <p className="mt-2 text-3xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+            {totalCompletedTasks}
+          </p>
+          <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+            {tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled').length} remaining
+          </p>
+        </div>
+        <div className="surface-card rounded-xl p-5">
+          <p className="text-xs text-stone-500 dark:text-stone-400">Focus time logged</p>
+          <p className="mt-2 text-3xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+            {(totalFocusMinutes / 60).toFixed(1)}h
+          </p>
+          <p className="mt-1 text-xs text-stone-500 dark:text-stone-400 font-mono-num">
+            {totalFocusMinutes} total minutes
+          </p>
+        </div>
+      </div>
+
+      {/* Primary Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="surface-card rounded-xl p-5">
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+            Focus minutes (last 7 days)
+          </h2>
+          <div className="mt-4 h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={taskCompletionData}>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: tickColor, fontSize: 11 }} axisLine={false} tickLine={false} width={32} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: isDark ? '#1c1917' : '#ffffff',
+                    borderColor: gridColor,
+                    borderRadius: 8,
+                    fontSize: 12,
+                  }}
+                />
+                <Area type="monotone" dataKey="focusMins" name="Focus min" stroke={brandColor} fill={brandColor} fillOpacity={0.18} strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="surface-card rounded-xl p-5">
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+            Tasks finished (last 7 days)
+          </h2>
+          <div className="mt-4 h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={taskCompletionData}>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} axisLine={false} tickLine={false} width={28} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: isDark ? '#1c1917' : '#ffffff',
+                    borderColor: gridColor,
+                    borderRadius: 8,
+                    fontSize: 12,
+                  }}
+                />
+                <Bar dataKey="completed" name="Completed" fill={accentColor} radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="surface-card rounded-xl p-5">
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+            Weight trend (kg)
+          </h2>
+          {weightChartData.length === 0 ? (
+            <p className="mt-10 text-center text-xs text-stone-500">Log entries in Health & Fitness to view your trend.</p>
+          ) : (
+            <div className="mt-4 h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={weightChartData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fill: tickColor, fontSize: 11 }} axisLine={false} tickLine={false} width={36} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: isDark ? '#1c1917' : '#ffffff',
+                      borderColor: gridColor,
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                  />
+                  <Line type="monotone" dataKey="weight" name="Weight (kg)" stroke={brandColor} strokeWidth={2} dot={{ r: 3 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        <div className="surface-card rounded-xl p-5">
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+            Sleep duration (hours)
+          </h2>
+          {sleepChartData.length === 0 ? (
+            <p className="mt-10 text-center text-xs text-stone-500">Log sleep in Health & Fitness to visualize rest consistency.</p>
+          ) : (
+            <div className="mt-4 h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={sleepChartData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis domain={[0, 12]} tick={{ fill: tickColor, fontSize: 11 }} axisLine={false} tickLine={false} width={32} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: isDark ? '#1c1917' : '#ffffff',
+                      borderColor: gridColor,
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                  />
+                  <Line type="monotone" dataKey="hours" name="Hours" stroke={accentColor} strokeWidth={2} dot={{ r: 3 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Career Tracks & Focus Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="surface-card rounded-xl p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+            Career & skill track progress
+          </h2>
+          {skillTracks.length === 0 ? (
+            <p className="text-xs text-stone-500">No skill tracks yet.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {skillTracks.map((track) => (
+                <div key={track.id}>
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="text-stone-800 dark:text-stone-200 truncate">{track.name}</span>
+                    <span className="font-mono-num text-stone-500 dark:text-stone-400">{track.progressPercent}%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-brand transition-all"
+                      style={{ width: `${track.progressPercent}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="surface-card rounded-xl p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+            Focus time by category
+          </h2>
+          {categoryFocus.length === 0 ? (
+            <p className="text-xs text-stone-500">Start a focus timer session to track where your energy goes.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {categoryFocus.map((item) => (
+                <div key={item.category} className="flex items-center justify-between text-sm border-b border-stone-100 dark:border-stone-800 pb-2 last:border-0">
+                  <span className="text-stone-800 dark:text-stone-200">{item.category}</span>
+                  <span className="font-mono-num text-xs text-stone-500 dark:text-stone-400">
+                    {item.minutes} min
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Achievements & Goals */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-5 surface-card rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+              <Award className="h-4 w-4 text-brand" />
+              Level & Milestones
+            </h2>
+            <span className="text-xs font-mono-num text-stone-500 dark:text-stone-400">
+              Level {profile?.level ?? 1} · {profile?.xp ?? 0} XP
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-brand"
+              style={{ width: `${Math.round((xpProgress / 200) * 100)}%` }}
+            />
+          </div>
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            {200 - xpProgress} XP to Level {(profile?.level ?? 1) + 1} · Showing up in minimum mode earns steady XP too.
+          </p>
+          <div className="space-y-2 pt-1">
+            {achievements.length === 0 ? (
+              <p className="text-xs text-stone-500">Complete tasks, habits, or reflections to unlock gentle milestones.</p>
+            ) : (
+              achievements.map((ach) => (
+                <div key={ach.id} className="flex items-center justify-between gap-3 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 p-3">
+                  <div>
+                    <p className="text-xs font-medium text-stone-900 dark:text-stone-100">{ach.title}</p>
+                    <p className="text-xs text-stone-500 dark:text-stone-400">{ach.description}</p>
+                  </div>
+                  <span className="text-xs font-mono-num text-brand shrink-0">+{ach.xpAwarded} XP</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 surface-card rounded-xl p-5 space-y-4">
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+            <Target className="h-4 w-4 text-brand" />
+            Long-term goals
+          </h2>
+          <form onSubmit={handleAddGoal} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              value={newGoalTitle}
+              onChange={(e) => setNewGoalTitle(e.target.value)}
+              placeholder="Add a goal (e.g. Solve 120 DSA problems)"
+              className="sm:col-span-5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-1.5 text-sm text-stone-900 dark:text-stone-100"
+            />
+            <input
+              value={newGoalCategory}
+              onChange={(e) => setNewGoalCategory(e.target.value)}
+              placeholder="Category"
+              className="sm:col-span-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-1.5 text-sm text-stone-900 dark:text-stone-100"
+            />
+            <input
+              type="date"
+              value={newGoalDate}
+              onChange={(e) => setNewGoalDate(e.target.value)}
+              className="sm:col-span-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1.5 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+            />
+            <button
+              type="submit"
+              className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </button>
+          </form>
+
+          <div className="space-y-3">
+            {goals.length === 0 ? (
+              <p className="text-xs text-stone-500">No goals created yet.</p>
+            ) : (
+              goals.map((goal) => (
+                <div key={goal.id} className="rounded-lg border border-stone-200 dark:border-stone-800 p-3.5 space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                        {goal.title}
+                      </p>
+                      <p className="text-xs text-stone-500 dark:text-stone-400">
+                        {goal.category}
+                        {goal.targetDate ? ` · Target ${goal.targetDate}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteGoal(goal.id)}
+                      aria-label="Delete goal"
+                      className="text-stone-400 hover:text-red-600 dark:hover:text-red-400 shrink-0"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={goal.progressPercent}
+                      onChange={(e) => updateGoal(goal.id, { progressPercent: Number(e.target.value) })}
+                      className="flex-1 accent-brand"
+                    />
+                    <span className="text-xs font-mono-num text-stone-600 dark:text-stone-300 w-9 text-right">
+                      {goal.progressPercent}%
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

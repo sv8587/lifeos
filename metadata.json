@@ -1,0 +1,6 @@
+{
+  "name": "LifeOS",
+  "description": "An AI-powered personal productivity and life management operating system for academics, career skills, projects, freelancing, health, self-care, languages, hobbies, and journaling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
