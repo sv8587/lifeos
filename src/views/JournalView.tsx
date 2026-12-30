@@ -8,6 +8,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { PrivacyLockCard } from '../components/PrivacyLockGate';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import type { JournalEntry } from '../types';
@@ -35,6 +36,9 @@ const MOODS = [
 export const JournalView: React.FC = () => {
   const pushToast = useAppStore((s) => s.pushToast);
   const hydrate = useAppStore((s) => s.hydrate);
+  const privacyLockEnabled = useAppStore((s) => s.privacyLockEnabled);
+  const sensitiveUnlocked = useAppStore((s) => s.sensitiveUnlocked);
+  const sensitiveLocked = privacyLockEnabled && !sensitiveUnlocked;
 
   const [tab, setTab] = useState<'entries' | 'weekly'>('entries');
   const [entries, setEntries] = useState<JournalEntry[]>([]);
@@ -211,6 +215,17 @@ export const JournalView: React.FC = () => {
   };
 
   const selectedEntry = entries.find((item) => item.id === selectedId) || null;
+
+  if (sensitiveLocked) {
+    return (
+      <div className="py-10">
+        <PrivacyLockCard
+          title="Private journal locked"
+          description="Your daily reflections and weekly reviews are hidden until you unlock with your privacy PIN."
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

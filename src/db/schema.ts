@@ -67,6 +67,7 @@ export const userPreferences = pgTable('user_preferences', {
     'Freelancing & Earning',
     'Interview Preparation',
   ]),
+  dashboardLayoutMode: text('dashboard_layout_mode').notNull().default('compact'),
   dashboardWidgets: jsonb('dashboard_widgets')
     .$type<
       Array<{
@@ -79,13 +80,16 @@ export const userPreferences = pgTable('user_preferences', {
     >()
     .notNull()
     .default([
-      { id: 'overview', label: 'Daily Overview', visible: true, size: 'full', order: 0 },
-      { id: 'priorities', label: 'Top Three Priorities', visible: true, size: 'md', order: 1 },
-      { id: 'schedule', label: 'Daily Schedule', visible: true, size: 'lg', order: 2 },
-      { id: 'habits', label: 'Daily Anchors & Habits', visible: true, size: 'md', order: 3 },
-      { id: 'progress', label: 'Weekly Progress & Focus', visible: true, size: 'md', order: 4 },
-      { id: 'goals', label: 'Active Goals', visible: true, size: 'md', order: 5 },
-      { id: 'health', label: 'Sleep & Fitness Trend', visible: true, size: 'md', order: 6 },
+      { id: 'overview', label: 'Daily Overview & Check-in', visible: true, size: 'full', order: 0 },
+      { id: 'cycle', label: 'Cycle Overview', visible: true, size: 'sm', order: 1 },
+      { id: 'priorities', label: 'Daily Priorities', visible: true, size: 'md', order: 2 },
+      { id: 'schedule', label: 'Daily Schedule', visible: true, size: 'lg', order: 3 },
+      { id: 'health', label: 'Health & Wellness', visible: true, size: 'md', order: 4 },
+      { id: 'habits', label: 'Daily Anchors & Care', visible: true, size: 'md', order: 5 },
+      { id: 'progress', label: 'Career & Academic Progress', visible: true, size: 'md', order: 6 },
+      { id: 'goals', label: 'Goals & Milestones', visible: true, size: 'md', order: 7 },
+      { id: 'journal', label: 'Daily Reflection', visible: true, size: 'md', order: 8 },
+      { id: 'focus', label: 'Weekly Focus', visible: true, size: 'md', order: 9 },
     ]),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -860,9 +864,14 @@ export const languageTracks = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => profiles.uid, { onDelete: 'cascade' }),
-    language: text('language').notNull(), // Tamil, French
+    language: text('language').notNull(), // French, Tamil, Sanskrit, German, Spanish
     currentLevel: text('current_level').notNull().default('Beginner (A1)'),
     dailyGoalMinutes: integer('daily_goal_minutes').notNull().default(20),
+    weeklyTargetMinutes: integer('weekly_target_minutes').notNull().default(140),
+    priority: text('priority').notNull().default('normal'), // high | normal | low | paused
+    assessmentDate: text('assessment_date'),
+    learningStatus: text('learning_status').notNull().default('not_started'), // not_started | learning | consistent | needs_revision
+    skillFocus: jsonb('skill_focus').$type<string[]>().notNull().default([]),
     streakDays: integer('streak_days').notNull().default(0),
     milestones: jsonb('milestones')
       .$type<Array<{ id: string; title: string; level: string; completed: boolean }>>()
@@ -893,6 +902,9 @@ export const vocabulary = pgTable(
     easeFactor: numeric('ease_factor', { precision: 4, scale: 2 }).notNull().default('2.50'),
     intervalDays: integer('interval_days').notNull().default(1),
     repetitions: integer('repetitions').notNull().default(0),
+    difficulty: text('difficulty').notNull().default('medium'), // easy | medium | hard
+    lastReviewedDate: text('last_reviewed_date'),
+    confidenceRating: integer('confidence_rating'), // 1=Again, 2=Hard, 3=Good, 4=Easy
     nextReviewDate: text('next_review_date').notNull(),
     notes: text('notes').notNull().default(''),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -1656,6 +1668,9 @@ export const githubRepositories = pgTable(
     openIssuesCount: integer('open_issues_count').notNull().default(0),
     openPrsCount: integer('open_prs_count').notNull().default(0),
     url: text('url').notNull(),
+    readmeContent: text('readme_content'),
+    readmeUrl: text('readme_url'),
+    readmeUpdatedAt: timestamp('readme_updated_at'),
     pushedAt: timestamp('pushed_at'),
     githubUpdatedAt: timestamp('github_updated_at'),
     lastSyncedAt: timestamp('last_synced_at'),
@@ -1771,6 +1786,54 @@ export const githubTaskLinks = pgTable(
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
   (table) => [index('github_task_links_user_repo_idx').on(table.userId, table.repoId)],
+);
+
+export const githubRepoMilestones = pgTable(
+  'github_repo_milestones',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    repoId: text('repo_id')
+      .notNull()
+      .references(() => githubRepositories.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    dueDate: text('due_date'),
+    status: text('status').notNull().default('planned'), // planned, in_progress, blocked, completed
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('github_repo_milestones_repo_idx').on(table.userId, table.repoId)],
+);
+
+export const githubRepoTasks = pgTable(
+  'github_repo_tasks',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    repoId: text('repo_id')
+      .notNull()
+      .references(() => githubRepositories.id, { onDelete: 'cascade' }),
+    milestoneId: text('milestone_id').references(() => githubRepoMilestones.id, { onDelete: 'set null' }),
+    linkedTaskId: text('linked_task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    status: text('status').notNull().default('planned'), // planned, in_progress, blocked, completed
+    priority: text('priority').notNull().default('medium'), // low, medium, high
+    dueDate: text('due_date'),
+    linkedIssueNumber: integer('linked_issue_number'),
+    linkedPrNumber: integer('linked_pr_number'),
+    linkedExternalUrl: text('linked_external_url').notNull().default(''),
+    provenance: text('provenance').notNull().default('lifeos_manual'),
+    completedAt: timestamp('completed_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('github_repo_tasks_repo_idx').on(table.userId, table.repoId)],
 );
 
 // ---------------------------------------------------------------------------
@@ -2019,4 +2082,339 @@ export const routineTemplates = pgTable(
   (table) => [index('routine_templates_user_idx').on(table.userId)],
 );
 
+// ---------------------------------------------------------------------------
+// Private Menstrual Cycle & Period Tracking + Daily Check-Ins
+// ---------------------------------------------------------------------------
+
+export interface CycleTrackingPreferences {
+  trackDischarge: boolean;
+  trackSleep: boolean;
+  trackExercise: boolean;
+  trackAppetite: boolean;
+  customSymptoms: string[];
+}
+
+export interface CycleReminderPreferences {
+  periodApproaching: boolean;
+  daysBefore: number;
+  periodLogging: boolean;
+  dailyCheckIn: boolean;
+  personalReminder: boolean;
+  personalReminderTime: string;
+  personalReminderLabel: string;
+  discreetPreviews: boolean;
+}
+
+export const DEFAULT_CYCLE_TRACKING_PREFS: CycleTrackingPreferences = {
+  trackDischarge: false,
+  trackSleep: true,
+  trackExercise: true,
+  trackAppetite: true,
+  customSymptoms: [],
+};
+
+export const DEFAULT_CYCLE_REMINDER_PREFS: CycleReminderPreferences = {
+  periodApproaching: false,
+  daysBefore: 2,
+  periodLogging: false,
+  dailyCheckIn: false,
+  personalReminder: false,
+  personalReminderTime: '20:00',
+  personalReminderLabel: 'Personal check-in',
+  discreetPreviews: true,
+};
+
+export const cycleSettings = pgTable('cycle_settings', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  onboardingCompleted: boolean('onboarding_completed').notNull().default(false),
+  lastPeriodStartDate: text('last_period_start_date'), // YYYY-MM-DD (optional)
+  lastPeriodEndDate: text('last_period_end_date'), // YYYY-MM-DD (optional)
+  averageCycleLengthDays: integer('average_cycle_length_days'), // nullable when unsure/unknown
+  averagePeriodDurationDays: integer('average_period_duration_days'), // nullable when unsure/unknown
+  regularity: text('regularity').notNull().default('unsure'), // regular | irregular | unsure
+  enableOvulationEstimate: boolean('enable_ovulation_estimate').notNull().default(false),
+  allowAiContext: boolean('allow_ai_context').notNull().default(true),
+  showDashboardWidget: boolean('show_dashboard_widget').notNull().default(true),
+  trackingPreferences: jsonb('tracking_preferences')
+    .$type<CycleTrackingPreferences>()
+    .notNull()
+    .default(DEFAULT_CYCLE_TRACKING_PREFS),
+  reminderPreferences: jsonb('reminder_preferences')
+    .$type<CycleReminderPreferences>()
+    .notNull()
+    .default(DEFAULT_CYCLE_REMINDER_PREFS),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const cyclePeriods = pgTable(
+  'cycle_periods',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    startDate: text('start_date').notNull(), // YYYY-MM-DD
+    endDate: text('end_date'), // YYYY-MM-DD (nullable while ongoing or unknown)
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('cycle_periods_user_start_uq').on(table.userId, table.startDate),
+    index('cycle_periods_user_idx').on(table.userId, table.startDate),
+  ],
+);
+
+export const cycleDailyLogs = pgTable(
+  'cycle_daily_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD
+    bleedingFlow: text('bleeding_flow').notNull().default('none'), // none | spotting | light | medium | heavy
+    physicalSymptoms: jsonb('physical_symptoms').$type<string[]>().notNull().default([]),
+    customSymptoms: jsonb('custom_symptoms').$type<string[]>().notNull().default([]),
+    mood: text('mood').notNull().default(''),
+    irritability: integer('irritability'), // 0..5 nullable
+    anxiety: integer('anxiety'), // 0..5 nullable
+    stress: integer('stress'), // 0..5 nullable
+    energyLevel: integer('energy_level'), // 1..5 nullable
+    sleepQuality: integer('sleep_quality'), // 1..5 nullable
+    appetite: text('appetite').notNull().default(''), // '' | low | normal | increased | variable
+    cravings: text('cravings').notNull().default(''),
+    exercise: text('exercise').notNull().default(''),
+    discharge: text('discharge').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('cycle_daily_logs_user_date_uq').on(table.userId, table.date),
+    index('cycle_daily_logs_user_idx').on(table.userId, table.date),
+  ],
+);
+
+export const dailyCheckIns = pgTable(
+  'daily_check_ins',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD
+    intention: text('intention').notNull().default(''),
+    mood: text('mood').notNull().default(''),
+    energyLevel: integer('energy_level'), // 1..5 nullable
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('daily_check_ins_user_date_uq').on(table.userId, table.date),
+    index('daily_check_ins_user_idx').on(table.userId, table.date),
+  ],
+);
+
+export const privacyLockSettings = pgTable('privacy_lock_settings', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  lockEnabled: boolean('lock_enabled').notNull().default(false),
+  pinHash: text('pin_hash').notNull().default(''), // scrypt salt:hash (never plaintext)
+  autoLockMinutes: integer('auto_lock_minutes').notNull().default(15),
+  maskNotificationsWhenLocked: boolean('mask_notifications_when_locked').notNull().default(true),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Comprehensive 5-Language Learning Management System
+// ---------------------------------------------------------------------------
+
+export const languageLessonProgress = pgTable(
+  'language_lesson_progress',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => languageTracks.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    lessonKey: text('lesson_key').notNull(),
+    levelCode: text('level_code').notNull().default(''),
+    skillType: text('skill_type').notNull().default('vocabulary'),
+    status: text('status').notNull().default('not_started'), // not_started | in_progress | completed | needs_revision
+    score: integer('score'), // 0..100 nullable
+    notes: text('notes').notNull().default(''),
+    completedAt: timestamp('completed_at'),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('lang_lesson_progress_user_key_uq').on(table.userId, table.language, table.lessonKey),
+    index('lang_lesson_progress_track_idx').on(table.trackId),
+  ],
+);
+
+export const languageVocabularyReviews = pgTable(
+  'language_vocabulary_reviews',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => languageTracks.id, { onDelete: 'cascade' }),
+    cardId: text('card_id')
+      .notNull()
+      .references(() => vocabulary.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    rating: text('rating').notNull(), // again | hard | good | easy
+    quality: integer('quality').notNull(), // 1 | 3 | 4 | 5
+    previousIntervalDays: integer('previous_interval_days').notNull().default(1),
+    newIntervalDays: integer('new_interval_days').notNull().default(1),
+    reviewedDate: text('reviewed_date').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('lang_vocab_reviews_user_lang_date_idx').on(table.userId, table.language, table.reviewedDate)],
+);
+
+export const languageQuizAttempts = pgTable(
+  'language_quiz_attempts',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => languageTracks.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    levelCode: text('level_code').notNull().default(''),
+    topic: text('topic').notNull(),
+    skill: text('skill').notNull().default('quiz'),
+    score: integer('score').notNull().default(0),
+    maxScore: integer('max_score').notNull().default(100),
+    notes: text('notes').notNull().default(''),
+    attemptedDate: text('attempted_date').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('lang_quiz_user_lang_idx').on(table.userId, table.language, table.attemptedDate)],
+);
+
+export const languageResources = pgTable(
+  'language_resources',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => languageTracks.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    title: text('title').notNull(),
+    url: text('url').notNull(),
+    description: text('description').notNull().default(''),
+    category: text('category').notNull().default('course'),
+    isCurrentlyUsing: boolean('is_currently_using').notNull().default(false),
+    isBuiltIn: boolean('is_built_in').notNull().default(false),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('lang_resources_user_lang_url_uq').on(table.userId, table.language, table.url),
+    index('lang_resources_track_idx').on(table.trackId),
+  ],
+);
+
+export const languageDuolingoLogs = pgTable(
+  'language_duolingo_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => languageTracks.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(), // French | German | Spanish
+    practiceDate: text('practice_date').notNull(),
+    durationMinutes: integer('duration_minutes').notNull().default(15),
+    xpEarned: integer('xp_earned').notNull().default(0),
+    lessonsCompleted: integer('lessons_completed').notNull().default(0),
+    unitsCovered: text('units_covered').notNull().default(''),
+    duolingoScore: integer('duolingo_score'),
+    notes: text('notes').notNull().default(''),
+    dataSource: text('data_source').notNull().default('manual_log'), // manual_log | user_import
+    externalSyncId: text('external_sync_id'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('lang_duolingo_logs_user_lang_idx').on(table.userId, table.language, table.practiceDate)],
+);
+
+export const languageMilestones = pgTable(
+  'language_milestones',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => languageTracks.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    title: text('title').notNull(),
+    levelCode: text('level_code').notNull().default(''),
+    targetDate: text('target_date'),
+    completed: boolean('completed').notNull().default(false),
+    completedAt: timestamp('completed_at'),
+    calendarEventId: text('calendar_event_id'),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('lang_milestones_user_lang_idx').on(table.userId, table.language)],
+);
+
+export const languagePreferences = pgTable('language_preferences', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  priorityLanguages: jsonb('priority_languages').$type<string[]>().notNull().default([]),
+  scheduleDays: jsonb('schedule_days').$type<Record<string, number[]>>().notNull().default({}),
+  preferredMinutesByLanguage: jsonb('preferred_minutes_by_language')
+    .$type<Record<string, number>>()
+    .notNull()
+    .default({}),
+  reminderTime: text('reminder_time').notNull().default('19:30'),
+  tutorDefaultLanguage: text('tutor_default_language').notNull().default('English'),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const languageTutorMessages = pgTable(
+  'language_tutor_messages',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    trackId: text('track_id')
+      .notNull()
+      .references(() => languageTracks.id, { onDelete: 'cascade' }),
+    language: text('language').notNull(),
+    role: text('role').notNull(), // user | assistant
+    mode: text('mode').notNull().default('explain'), // explain | exercise | correct | quiz | conversation | pronunciation | translation
+    content: text('content').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('lang_tutor_user_lang_idx').on(table.userId, table.language, table.createdAt)],
+);
 

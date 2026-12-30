@@ -163,6 +163,23 @@ export function verifyGitHubSignature(rawBody: Buffer | undefined, signatureHead
   return safeEqualStrings(expected, signatureHeader);
 }
 
+export const PRIMARY_PRODUCTION_ORIGIN = 'https://lifeos-planner.ai.studio';
+const LEGACY_CLOUD_RUN_ORIGIN = 'https://lifeos-planner-183802027693.asia-south1.run.app';
+
+function normalizeOrigin(raw: string | undefined): string {
+  const trimmed = raw?.trim();
+  if (!trimmed || trimmed === 'MY_APP_URL') return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin;
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 export function getAppBaseUrl(): string {
   const raw = process.env['APP_URL']?.trim();
   if (!raw || raw === 'MY_APP_URL') {
@@ -174,23 +191,71 @@ export function getAppBaseUrl(): string {
 export function getAllowedOrigins(): Set<string> {
   const origins = new Set<string>();
   const addOrigin = (raw: string | undefined) => {
-    const trimmed = raw?.trim();
-    if (!trimmed || trimmed === 'MY_APP_URL') return;
-    try {
-      const parsed = new URL(trimmed);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        origins.add(parsed.origin);
-      }
-    } catch {
-      // Ignore invalid origin entries
-    }
+    const origin = normalizeOrigin(raw);
+    if (origin) origins.add(origin);
   };
+  addOrigin(PRIMARY_PRODUCTION_ORIGIN);
+  addOrigin(process.env['PUBLIC_APP_URL']);
   addOrigin(getAppBaseUrl());
   const extra = process.env['ALLOWED_ORIGINS'] || '';
   for (const part of extra.split(',')) {
     addOrigin(part);
   }
   return origins;
+}
+
+export function getPrimaryOAuthOrigin(): string {
+  const configuredPublic = normalizeOrigin(process.env['PUBLIC_APP_URL']);
+  if (configuredPublic) return configuredPublic;
+
+  const appOrigin = normalizeOrigin(getAppBaseUrl());
+  // Prevent the legacy Cloud Run origin from being used for new production OAuth flows.
+  if (appOrigin === LEGACY_CLOUD_RUN_ORIGIN) {
+    return PRIMARY_PRODUCTION_ORIGIN;
+  }
+  return appOrigin || PRIMARY_PRODUCTION_ORIGIN;
+}
+
+export function getExplicitRequestOrigin(headers: Record<string, string | string[] | undefined>): string {
+  const originHeader = headers['origin'];
+  if (typeof originHeader === 'string' && originHeader.trim()) {
+    return normalizeOrigin(originHeader);
+  }
+  const refererHeader = headers['referer'];
+  if (typeof refererHeader === 'string' && refererHeader.trim()) {
+    return normalizeOrigin(refererHeader);
+  }
+  return '';
+}
+
+export function resolveOAuthCallbackOrigin(headers?: Record<string, string | string[] | undefined>): string {
+  const configuredPublic = normalizeOrigin(process.env['PUBLIC_APP_URL']);
+  const appOrigin = normalizeOrigin(getAppBaseUrl());
+
+  // On production (explicit PUBLIC_APP_URL or legacy Cloud Run APP_URL), always pin OAuth
+  // to the single primary origin so the old Cloud Run URL is never selected by request headers.
+  if (configuredPublic) return configuredPublic;
+  if (appOrigin === LEGACY_CLOUD_RUN_ORIGIN) return PRIMARY_PRODUCTION_ORIGIN;
+
+  // Outside production (e.g. AI Studio dev/shared previews), only accept an exact match
+  // from the server-controlled allowlist; never trust arbitrary Host/Origin/forwarded headers.
+  if (headers) {
+    const allowed = getAllowedOrigins();
+    const explicitOrigin = getExplicitRequestOrigin(headers);
+    if (explicitOrigin && allowed.has(explicitOrigin)) {
+      return explicitOrigin;
+    }
+    const xfHost = headers['x-forwarded-host'];
+    if (typeof xfHost === 'string' && xfHost.trim()) {
+      const firstHost = xfHost.split(',')[0]?.trim();
+      const candidate = firstHost ? normalizeOrigin(`https://${firstHost}`) : '';
+      if (candidate && allowed.has(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  return appOrigin || PRIMARY_PRODUCTION_ORIGIN;
 }
 
 export function sanitizeHttpUrl(url: unknown): string {

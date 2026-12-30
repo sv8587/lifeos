@@ -12,6 +12,9 @@ import nutritionRoutes from './src/server/nutritionRoutes.ts';
 import learningRoutes from './src/server/learningRoutes.ts';
 import integrationsRoutes, { handleGitHubOAuthCallback, handleGitHubWebhook } from './src/server/integrationsRoutes.ts';
 import routinesRoutes from './src/server/routinesRoutes.ts';
+import cycleRoutes from './src/server/cycleRoutes.ts';
+import privacyAndReminderRoutes from './src/server/privacyAndReminderRoutes.ts';
+import languageHubRoutes from './src/server/languageHubRoutes.ts';
 import aiRoutes from './src/server/aiRoutes.ts';
 import { getAllowedOrigins } from './src/server/cryptoHelpers.ts';
 
@@ -90,6 +93,9 @@ app.use('/api', learningRoutes);
 app.use('/api/integrations', integrationsRoutes);
 app.use('/api/routines', routinesRoutes);
 app.use('/api/nutrition', nutritionRoutes);
+app.use('/api/cycle', cycleRoutes);
+app.use('/api', privacyAndReminderRoutes);
+app.use('/api/language-hub', languageHubRoutes);
 app.use('/api/ai', aiRoutes);
 
 const isProd = process.env['NODE_ENV'] === 'production';

@@ -2,15 +2,17 @@ import React, { useState } from 'react';
 import {
   Bell,
   Download,
+  Lock,
   Moon,
   Palette,
   Sun,
   Trash2,
   User,
 } from 'lucide-react';
+import { runReminderEvaluationNow } from '../components/ReminderEngine';
 import { PWAInstallButton } from '../components/ShellComponents';
 import { authFetch, logOut } from '../lib/firebase';
-import { requestBrowserNotificationPermission } from '../lib/pwa';
+import { requestBrowserNotificationPermission, sendLocalNotification } from '../lib/pwa';
 import { useAppStore } from '../store/useAppStore';
 
 const PALETTES = [
@@ -45,6 +47,7 @@ const NOTIF_CATEGORIES = [
   { key: 'Haircare', label: 'Haircare' },
   { key: 'Yoga', label: 'Yoga' },
   { key: 'Wind-down', label: 'Wind-down' },
+  { key: 'cycle_discreet', label: 'Personal cycle check-in (discreet preview)' },
 ];
 
 export const SettingsView: React.FC = () => {
@@ -56,6 +59,15 @@ export const SettingsView: React.FC = () => {
   const pushToast = useAppStore((s) => s.pushToast);
   const resetWorkspace = useAppStore((s) => s.resetWorkspace);
   const setActiveNav = useAppStore((s) => s.setActiveNav);
+  const openHealthTab = useAppStore((s) => s.openHealthTab);
+  const privacyLockEnabled = useAppStore((s) => s.privacyLockEnabled);
+  const privacyLockHasPin = useAppStore((s) => s.privacyLockHasPin);
+  const privacyAutoLockMinutes = useAppStore((s) => s.privacyAutoLockMinutes);
+  const privacyMaskNotifications = useAppStore((s) => s.privacyMaskNotifications);
+  const setPrivacyLockMeta = useAppStore((s) => s.setPrivacyLockMeta);
+  const lockSensitive = useAppStore((s) => s.lockSensitive);
+  const notifications = useAppStore((s) => s.notifications);
+  const setNotifications = useAppStore((s) => s.setNotifications);
 
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [productName, setProductName] = useState(profile?.productName || 'LifeOS');
@@ -83,6 +95,16 @@ export const SettingsView: React.FC = () => {
 
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
+
+  const [pinNew, setPinNew] = useState('');
+  const [pinCurrent, setPinCurrent] = useState('');
+  const [autoLockMins, setAutoLockMins] = useState(privacyAutoLockMinutes || 15);
+  const [maskNotifs, setMaskNotifs] = useState(privacyMaskNotifications ?? true);
+  const [resetLockText, setResetLockText] = useState('');
+  const [savingLock, setSavingLock] = useState(false);
+  const [pushStatus, setPushStatus] = useState<string>(() =>
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+  );
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,6 +155,7 @@ export const SettingsView: React.FC = () => {
 
   const handleEnableBrowserPush = async () => {
     const status = await requestBrowserNotificationPermission();
+    setPushStatus(status);
     if (status === 'granted') {
       await authFetch('/api/notification-preferences', {
         method: 'PATCH',
@@ -143,6 +166,119 @@ export const SettingsView: React.FC = () => {
       pushToast('Browser notifications are not supported on this device.', 'info');
     } else {
       pushToast('Notifications permission was declined.', 'info');
+    }
+  };
+
+  const handleTestReminder = async () => {
+    const res = await authFetch('/api/notifications/test', { method: 'POST' });
+    if (!res.ok) {
+      pushToast('Could not send test reminder.', 'error');
+      return;
+    }
+    const data = await res.json();
+    if (data.notification) {
+      setNotifications([data.notification, ...notifications]);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        sendLocalNotification(data.notification.title, data.notification.body, data.notification.id);
+      }
+      pushToast('Test reminder delivered.', 'success');
+    }
+  };
+
+  const handleSetPrivacyPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4,6}$/.test(pinNew)) {
+      pushToast('PIN must be 4 to 6 digits.', 'error');
+      return;
+    }
+    setSavingLock(true);
+    try {
+      const res = await authFetch('/api/privacy-lock/set', {
+        method: 'POST',
+        body: JSON.stringify({
+          pin: pinNew,
+          currentPin: privacyLockHasPin ? pinCurrent : undefined,
+          autoLockMinutes: autoLockMins,
+          maskNotificationsWhenLocked: maskNotifs,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        pushToast(body.error || 'Could not save privacy PIN.', 'error');
+        return;
+      }
+      setPrivacyLockMeta(body);
+      lockSensitive();
+      setPinNew('');
+      setPinCurrent('');
+      pushToast('Privacy lock saved and armed.', 'success');
+    } finally {
+      setSavingLock(false);
+    }
+  };
+
+  const handleUpdateLockPrefs = async () => {
+    setSavingLock(true);
+    try {
+      const res = await authFetch('/api/privacy-lock/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          autoLockMinutes: autoLockMins,
+          maskNotificationsWhenLocked: maskNotifs,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        pushToast(body.error || 'Could not update privacy lock preferences.', 'error');
+        return;
+      }
+      setPrivacyLockMeta(body);
+      pushToast('Privacy lock options updated.', 'success');
+    } finally {
+      setSavingLock(false);
+    }
+  };
+
+  const handleDisableLock = async () => {
+    setSavingLock(true);
+    try {
+      const res = await authFetch('/api/privacy-lock/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ lockEnabled: false, currentPin: pinCurrent }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        pushToast(body.error || 'Enter your current PIN to disable lock.', 'error');
+        return;
+      }
+      setPrivacyLockMeta(body);
+      setPinCurrent('');
+      pushToast('Privacy lock disabled.', 'info');
+    } finally {
+      setSavingLock(false);
+    }
+  };
+
+  const handleResetLock = async () => {
+    if (resetLockText !== 'RESET') return;
+    setSavingLock(true);
+    try {
+      const res = await authFetch('/api/privacy-lock/reset', {
+        method: 'POST',
+        body: JSON.stringify({ confirm: 'RESET' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        pushToast(body.error || 'Could not reset privacy lock.', 'error');
+        return;
+      }
+      setPrivacyLockMeta(body);
+      setResetLockText('');
+      setPinCurrent('');
+      setPinNew('');
+      pushToast('Privacy PIN cleared.', 'info');
+    } finally {
+      setSavingLock(false);
     }
   };
 
@@ -504,13 +640,41 @@ export const SettingsView: React.FC = () => {
             <Bell className="h-4 w-4 text-brand" />
             Notifications & Quiet Hours
           </div>
-          <button
-            type="button"
-            onClick={handleEnableBrowserPush}
-            className="rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
-          >
-            Enable browser reminders
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-stone-500">
+              Browser:{' '}
+              <strong className="text-stone-700 dark:text-stone-200">
+                {pushStatus === 'granted'
+                  ? 'Allowed'
+                  : pushStatus === 'denied'
+                    ? 'Blocked'
+                    : pushStatus === 'unsupported'
+                      ? 'Unsupported'
+                      : 'Not enabled'}
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={handleEnableBrowserPush}
+              className="rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
+            >
+              Enable browser reminders
+            </button>
+            <button
+              type="button"
+              onClick={() => void runReminderEvaluationNow({ silent: false })}
+              className="rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
+            >
+              Check now
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleTestReminder()}
+              className="rounded-lg border border-brand/40 bg-brand/5 px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand/10 whitespace-nowrap"
+            >
+              Send test
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <label className="block">
@@ -574,6 +738,127 @@ export const SettingsView: React.FC = () => {
         </div>
       </form>
 
+      {/* Privacy Lock (Cycle & Journal) */}
+      <section className="surface-card rounded-xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
+            <Lock className="h-4 w-4 text-brand" />
+            Privacy Lock (Cycle & Journal)
+          </div>
+          <span className="text-[11px] font-medium text-stone-500">
+            {privacyLockEnabled ? 'Enabled · Protected by PIN' : 'Off'}
+          </span>
+        </div>
+        <p className="text-xs text-stone-500 dark:text-stone-400">
+          When enabled, cycle data, journal entries, search results, and sensitive notification previews stay discreetly hidden until you unlock with your PIN (hashed securely on the server).
+        </p>
+
+        <form onSubmit={handleSetPrivacyPin} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          {privacyLockHasPin && (
+            <label className="block">
+              <span className="text-xs text-stone-600 dark:text-stone-400">Current PIN</span>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={pinCurrent}
+                onChange={(e) => setPinCurrent(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="4–6 digits"
+                className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm font-mono-num text-stone-900 dark:text-stone-100"
+              />
+            </label>
+          )}
+          <label className="block">
+            <span className="text-xs text-stone-600 dark:text-stone-400">
+              {privacyLockHasPin ? 'New PIN' : 'Set 4–6 digit PIN'}
+            </span>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={pinNew}
+              onChange={(e) => setPinNew(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="4–6 digits"
+              className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm font-mono-num text-stone-900 dark:text-stone-100"
+            />
+          </label>
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={savingLock || pinNew.length < 4}
+              className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white disabled:opacity-40 whitespace-nowrap"
+            >
+              {privacyLockHasPin ? 'Update PIN' : 'Enable lock'}
+            </button>
+            {privacyLockEnabled && (
+              <button
+                type="button"
+                disabled={savingLock || pinCurrent.length < 4}
+                onClick={() => void handleDisableLock()}
+                className="rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-2 text-xs text-stone-700 dark:text-stone-300 disabled:opacity-40 whitespace-nowrap"
+              >
+                Disable
+              </button>
+            )}
+          </div>
+        </form>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-stone-100 dark:border-stone-800">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-xs text-stone-700 dark:text-stone-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={maskNotifs}
+                onChange={(e) => setMaskNotifs(e.target.checked)}
+                className="accent-brand"
+              />
+              Discreet notification previews while locked
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs text-stone-600 dark:text-stone-400">
+              <span>Auto-lock after</span>
+              <select
+                value={autoLockMins}
+                onChange={(e) => setAutoLockMins(Number(e.target.value))}
+                className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+              >
+                <option value={5}>5 min</option>
+                <option value={15}>15 min</option>
+                <option value={30}>30 min</option>
+                <option value={60}>60 min</option>
+              </select>
+            </label>
+          </div>
+          <button
+            type="button"
+            disabled={savingLock}
+            onClick={() => void handleUpdateLockPrefs()}
+            className="rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800"
+          >
+            Save lock options
+          </button>
+        </div>
+
+        {privacyLockHasPin && (
+          <div className="pt-2 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-stone-500">Forgot PIN? Type <strong>RESET</strong> to clear lock (account signed in):</span>
+            <input
+              value={resetLockText}
+              onChange={(e) => setResetLockText(e.target.value)}
+              placeholder="RESET"
+              className="w-24 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-1 text-xs"
+            />
+            <button
+              type="button"
+              disabled={resetLockText !== 'RESET' || savingLock}
+              onClick={() => void handleResetLock()}
+              className="rounded-lg border border-red-300 dark:border-red-800 px-2.5 py-1 text-xs text-red-700 dark:text-red-300 disabled:opacity-40"
+            >
+              Reset PIN
+            </button>
+          </div>
+        )}
+      </section>
+
       {/* Nutrition Profile Shortcut */}
       <div className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -584,13 +869,22 @@ export const SettingsView: React.FC = () => {
             Manage dietary preferences, allergies, safe calorie/protein estimates, and active mess menus inside Health & Fitness.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setActiveNav('health')}
-          className="rounded-lg border border-brand/40 bg-brand/5 px-3.5 py-2 text-xs font-medium text-brand hover:bg-brand/10 whitespace-nowrap"
-        >
-          Open Health & Nutrition
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openHealthTab('cycle')}
+            className="rounded-lg border border-stone-200 dark:border-stone-700 px-3.5 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
+          >
+            Cycle privacy & export
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveNav('health')}
+            className="rounded-lg border border-brand/40 bg-brand/5 px-3.5 py-2 text-xs font-medium text-brand hover:bg-brand/10 whitespace-nowrap"
+          >
+            Open Health & Nutrition
+          </button>
+        </div>
       </div>
 
       {/* Connected Modules Shortcut */}

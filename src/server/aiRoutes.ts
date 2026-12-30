@@ -5,6 +5,10 @@ import { db } from '../db/index.ts';
 import {
   aiConversations,
   calendarEvents,
+  cycleDailyLogs,
+  cyclePeriods,
+  cycleSettings,
+  dailyCheckIns,
   externalIntegrations,
   githubLinkedIssues,
   githubRepositories,
@@ -16,6 +20,8 @@ import {
   importedFiles,
   journalEntries,
   languageActivityLogs,
+  languageLessonProgress,
+  languagePreferences,
   languageTracks,
   mealLogItems,
   mealLogs,
@@ -33,6 +39,8 @@ import {
   userPreferences,
 } from '../db/schema.ts';
 import { desc } from 'drizzle-orm';
+import { addDaysIso, calculateCycleInsights } from '../lib/cycleMath.ts';
+import { isSupportedLanguage } from '../lib/languageCurriculum.ts';
 import { requireAuth, type AuthRequest } from '../middleware/auth.ts';
 import { aiProvider, AiServiceError } from './aiProvider.ts';
 
@@ -101,6 +109,11 @@ router.post('/plan', async (req: AuthRequest, res) => {
       ghIssuesRows,
       rLogRows,
       rFbRows,
+      cSettingsRows,
+      cPeriodRows,
+      cLogRows,
+      dailyCheckInRows,
+      langPrefRows,
     ] = await Promise.all([
       db.select().from(profiles).where(eq(profiles.uid, uid)).limit(1),
       db.select().from(userPreferences).where(eq(userPreferences.userId, uid)).limit(1),
@@ -132,6 +145,11 @@ router.post('/plan', async (req: AuthRequest, res) => {
       db.select().from(githubLinkedIssues).where(and(eq(githubLinkedIssues.userId, uid), eq(githubLinkedIssues.state, 'open'))).limit(20),
       db.select().from(routineLogs).where(and(eq(routineLogs.userId, uid), eq(routineLogs.date, today))),
       db.select().from(routineFeedback).where(and(eq(routineFeedback.userId, uid), eq(routineFeedback.status, 'pending'))).limit(10),
+      db.select().from(cycleSettings).where(eq(cycleSettings.userId, uid)).limit(1),
+      db.select().from(cyclePeriods).where(eq(cyclePeriods.userId, uid)).orderBy(asc(cyclePeriods.startDate)),
+      db.select().from(cycleDailyLogs).where(eq(cycleDailyLogs.userId, uid)).orderBy(asc(cycleDailyLogs.date)),
+      db.select().from(dailyCheckIns).where(and(eq(dailyCheckIns.userId, uid), eq(dailyCheckIns.date, today))).limit(1),
+      db.select().from(languagePreferences).where(eq(languagePreferences.userId, uid)).limit(1),
     ]);
 
     const pref = prefRows[0];
@@ -217,10 +235,13 @@ router.post('/plan', async (req: AuthRequest, res) => {
           french: {
             level: langTrackRows.find((t) => t.language.toLowerCase() === 'french')?.currentLevel || 'Beginner (A1)',
             weeklyMinutes: langActRows.filter((l) => l.date >= new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)).reduce((a, l) => a + l.durationMinutes, 0),
-            duolingoConnected: extIntRows.some((e) => e.provider === 'duolingo' && e.status === 'connected'),
+            duolingoConnected: extIntRows.some((e) => e.provider === 'duolingo' && (e.status === 'connected' || e.status === 'linked_shortcut')),
             weakTopics: langActRows.filter((l) => l.masteryStatus !== 'understood').slice(0, 6).map((l) => l.topic),
             lastActivityDate: langActRows[0]?.date || null,
           },
+          priorityLanguages: Array.isArray(langPrefRows[0]?.priorityLanguages)
+            ? (langPrefRows[0].priorityLanguages as string[])
+            : [],
           practice: {
             weeklyMinutes: pracRows.filter((p) => p.date >= new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)).reduce((a, p) => a + p.durationMinutes, 0),
             recentSessions: pracRows.slice(0, 8).map((p) => ({
@@ -259,6 +280,37 @@ router.post('/plan', async (req: AuthRequest, res) => {
             todayLogs: rLogRows.map((r) => ({ domain: r.domain, slot: r.slot, status: r.status })),
             pendingSuggestions: rFbRows.map((f) => f.suggestionText),
           },
+          dailyCheckIn: dailyCheckInRows[0]
+            ? {
+                intention: dailyCheckInRows[0].intention,
+                mood: dailyCheckInRows[0].mood,
+                energyLevel: dailyCheckInRows[0].energyLevel,
+              }
+            : null,
+          cycle:
+            cSettingsRows[0]?.allowAiContext !== false
+              ? (() => {
+                  const lookback = addDaysIso(today, -180);
+                  const recentLogs = cLogRows.filter((l) => l.date >= lookback);
+                  const insights = calculateCycleInsights({
+                    today,
+                    settings: cSettingsRows[0] ?? null,
+                    periods: cPeriodRows.filter((p) => p.startDate >= lookback),
+                    dailyLogs: recentLogs,
+                  });
+                  const todayLog = recentLogs.find((l) => l.date === today) ?? null;
+                  return {
+                    enabled: true,
+                    currentCycleDay: insights.currentCycleDay,
+                    periodStatus: insights.periodStatus,
+                    regularity: cSettingsRows[0]?.regularity ?? 'unsure',
+                    todayFlow: todayLog?.bleedingFlow ?? null,
+                    todaySymptoms: [...(todayLog?.physicalSymptoms || []), ...(todayLog?.customSymptoms || [])].slice(0, 8),
+                    todayEnergy: todayLog?.energyLevel ?? null,
+                    todayMood: todayLog?.mood ?? null,
+                  };
+                })()
+              : null,
         },
       },
       historyRows.slice(-6).map((h) => ({ role: h.role, content: h.content })),
@@ -684,22 +736,36 @@ router.post('/confirm-timetable', async (req: AuthRequest, res) => {
 router.post('/language-practice', async (req: AuthRequest, res) => {
   try {
     const uid = req.user!.uid;
-    const language = req.body?.language === 'French' ? 'French' : 'Tamil';
-    const level = String(req.body?.level || 'Beginner (A1)').slice(0, 40);
+    const rawLang = String(req.body?.language || 'French');
+    const language = isSupportedLanguage(rawLang) ? rawLang : 'French';
+    const level = String(req.body?.level || 'Beginner').slice(0, 60);
     const skill = String(req.body?.skill || 'phrases').slice(0, 40);
     const topic = String(req.body?.topic || 'daily conversation').slice(0, 120);
-    let weakTopics: string[] = [];
-    if (language === 'French') {
-      const logs = await db
+    const [logs, revLessons] = await Promise.all([
+      db
         .select()
         .from(languageActivityLogs)
-        .where(and(eq(languageActivityLogs.userId, uid), eq(languageActivityLogs.language, 'French')))
+        .where(and(eq(languageActivityLogs.userId, uid), eq(languageActivityLogs.language, language)))
         .orderBy(desc(languageActivityLogs.date))
-        .limit(25);
-      weakTopics = Array.from(
-        new Set(logs.filter((l) => l.masteryStatus === 'needs_revision' || l.masteryStatus === 'difficult').map((l) => l.topic)),
-      ).slice(0, 8);
-    }
+        .limit(25),
+      db
+        .select()
+        .from(languageLessonProgress)
+        .where(
+          and(
+            eq(languageLessonProgress.userId, uid),
+            eq(languageLessonProgress.language, language),
+            eq(languageLessonProgress.status, 'needs_revision'),
+          ),
+        )
+        .limit(10),
+    ]);
+    const weakTopics = Array.from(
+      new Set([
+        ...logs.filter((l) => l.masteryStatus === 'needs_revision' || l.masteryStatus === 'difficult').map((l) => l.topic),
+        ...revLessons.map((l) => l.lessonKey),
+      ]),
+    ).slice(0, 8);
     const exercise = await aiProvider.generateLanguagePractice(language, level, skill, topic, weakTopics);
     res.json({ exercise, weakTopicsUsed: weakTopics });
   } catch (err) {

@@ -43,12 +43,43 @@ export interface ToastItem {
 interface AppState {
   activeNav: NavSection;
   setActiveNav: (nav: NavSection) => void;
+  healthInitialTab: 'overview' | 'nutrition' | 'weight' | 'sleep' | 'activity' | 'cycle' | null;
+  setHealthInitialTab: (tab: 'overview' | 'nutrition' | 'weight' | 'sleep' | 'activity' | 'cycle' | null) => void;
+  openHealthTab: (tab: 'overview' | 'nutrition' | 'weight' | 'sleep' | 'activity' | 'cycle') => void;
   mobileDrawerOpen: boolean;
   setMobileDrawerOpen: (open: boolean) => void;
   focusTimerOpen: boolean;
   focusTimerTaskId: string | null;
   openFocusTimer: (taskId?: string | null) => void;
   closeFocusTimer: () => void;
+
+  // Quick Switch & Quick Capture Command Palette
+  commandPaletteOpen: boolean;
+  commandPaletteMode: 'search' | 'capture';
+  openCommandPalette: (mode?: 'search' | 'capture') => void;
+  closeCommandPalette: () => void;
+
+  // Discreet privacy lock for Cycle & Journal (unlocked state lives in memory only)
+  privacyLockLoaded: boolean;
+  privacyLockEnabled: boolean;
+  privacyLockHasPin: boolean;
+  privacyAutoLockMinutes: number;
+  privacyMaskNotifications: boolean;
+  sensitiveUnlocked: boolean;
+  unlockModalOpen: boolean;
+  openUnlockModal: () => void;
+  closeUnlockModal: () => void;
+  loadPrivacyLockStatus: () => Promise<void>;
+  setPrivacyLockMeta: (meta: {
+    lockEnabled: boolean;
+    hasPin: boolean;
+    autoLockMinutes: number;
+    maskNotificationsWhenLocked: boolean;
+  }) => void;
+  unlockSensitiveWithPin: (pin: string) => Promise<{ ok: boolean; error?: string }>;
+  lockSensitive: () => void;
+  setNotifications: (items: AppNotification[]) => void;
+  setNotificationPreferences: (prefs: NotificationPreferences | null) => void;
 
   loading: boolean;
   bootError: string | null;
@@ -127,12 +158,82 @@ function applyThemeToDom(pref: UserPreferences | null) {
 export const useAppStore = create<AppState>((set, get) => ({
   activeNav: 'dashboard',
   setActiveNav: (nav) => set({ activeNav: nav, mobileDrawerOpen: false }),
+  healthInitialTab: null,
+  setHealthInitialTab: (tab) => set({ healthInitialTab: tab }),
+  openHealthTab: (tab) => set({ activeNav: 'health', healthInitialTab: tab, mobileDrawerOpen: false }),
   mobileDrawerOpen: false,
   setMobileDrawerOpen: (open) => set({ mobileDrawerOpen: open }),
   focusTimerOpen: false,
   focusTimerTaskId: null,
   openFocusTimer: (taskId = null) => set({ focusTimerOpen: true, focusTimerTaskId: taskId }),
   closeFocusTimer: () => set({ focusTimerOpen: false, focusTimerTaskId: null }),
+
+  commandPaletteOpen: false,
+  commandPaletteMode: 'search',
+  openCommandPalette: (mode = 'search') => set({ commandPaletteOpen: true, commandPaletteMode: mode }),
+  closeCommandPalette: () => set({ commandPaletteOpen: false }),
+
+  privacyLockLoaded: false,
+  privacyLockEnabled: false,
+  privacyLockHasPin: false,
+  privacyAutoLockMinutes: 15,
+  privacyMaskNotifications: true,
+  sensitiveUnlocked: false,
+  unlockModalOpen: false,
+  openUnlockModal: () => set({ unlockModalOpen: true }),
+  closeUnlockModal: () => set({ unlockModalOpen: false }),
+  loadPrivacyLockStatus: async () => {
+    try {
+      const res = await authFetch('/api/privacy-lock/status');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        lockEnabled: boolean;
+        hasPin: boolean;
+        autoLockMinutes: number;
+        maskNotificationsWhenLocked: boolean;
+      };
+      set({
+        privacyLockLoaded: true,
+        privacyLockEnabled: Boolean(data.lockEnabled),
+        privacyLockHasPin: Boolean(data.hasPin),
+        privacyAutoLockMinutes: data.autoLockMinutes ?? 15,
+        privacyMaskNotifications: data.maskNotificationsWhenLocked ?? true,
+        // Keep sensitiveUnlocked false if lock is enabled unless user already unlocked in this session
+        sensitiveUnlocked: data.lockEnabled ? get().sensitiveUnlocked : true,
+      });
+    } catch {
+      // Fail quietly; treat as loaded with previous state
+      set({ privacyLockLoaded: true });
+    }
+  },
+  setPrivacyLockMeta: (meta) =>
+    set({
+      privacyLockLoaded: true,
+      privacyLockEnabled: meta.lockEnabled,
+      privacyLockHasPin: meta.hasPin,
+      privacyAutoLockMinutes: meta.autoLockMinutes,
+      privacyMaskNotifications: meta.maskNotificationsWhenLocked,
+      sensitiveUnlocked: meta.lockEnabled ? get().sensitiveUnlocked : true,
+    }),
+  unlockSensitiveWithPin: async (pin) => {
+    try {
+      const res = await authFetch('/api/privacy-lock/verify', {
+        method: 'POST',
+        body: JSON.stringify({ pin }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: body.error || 'Incorrect PIN.' };
+      }
+      set({ sensitiveUnlocked: true, unlockModalOpen: false });
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Could not verify PIN right now.' };
+    }
+  },
+  lockSensitive: () => set({ sensitiveUnlocked: false }),
+  setNotifications: (items) => set({ notifications: items }),
+  setNotificationPreferences: (prefs) => set({ notificationPreferences: prefs }),
 
   loading: false,
   bootError: null,
@@ -518,5 +619,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       notifications: [],
       notificationPreferences: null,
       activeNav: 'dashboard',
+      commandPaletteOpen: false,
+      privacyLockLoaded: false,
+      privacyLockEnabled: false,
+      privacyLockHasPin: false,
+      sensitiveUnlocked: false,
+      unlockModalOpen: false,
     }),
 }));

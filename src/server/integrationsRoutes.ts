@@ -1,11 +1,13 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   externalIntegrations,
   githubLinkedIssues,
   githubLinkedPullRequests,
+  githubRepoMilestones,
+  githubRepoTasks,
   githubRepositories,
   githubRepositoryActivity,
   githubTaskLinks,
@@ -18,7 +20,9 @@ import {
   createOAuthState,
   decryptSecret,
   encryptSecret,
-  getAppBaseUrl,
+  getExplicitRequestOrigin,
+  getPrimaryOAuthOrigin,
+  resolveOAuthCallbackOrigin,
   sanitizeHttpUrl,
   verifyGitHubSignature,
 } from './cryptoHelpers.ts';
@@ -149,12 +153,7 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
     sameSite: 'none' as const,
     path: '/',
   };
-  let targetOrigin = '';
-  try {
-    targetOrigin = new URL(getAppBaseUrl()).origin;
-  } catch {
-    targetOrigin = '';
-  }
+  let targetOrigin = resolveOAuthCallbackOrigin(req.headers);
 
   if (oauthErr) {
     res.clearCookie('oauth_state_nonce', cookieAttrs);
@@ -202,7 +201,7 @@ export async function handleGitHubOAuthCallback(req: Request, res: Response) {
 
   const clientId = process.env['GITHUB_CLIENT_ID']?.trim() || '';
   const clientSecret = process.env['GITHUB_CLIENT_SECRET']?.trim() || '';
-  const redirectUri = pending.redirectUri || `${getAppBaseUrl()}/auth/callback`;
+  const redirectUri = pending.redirectUri || `${getPrimaryOAuthOrigin()}/auth/callback`;
   try {
     targetOrigin = new URL(redirectUri).origin;
   } catch {
@@ -399,7 +398,7 @@ router.get('/github/status', async (req: AuthRequest, res) => {
     const pendingSuggestions = links.filter((l) => l.suggestedStatus && !l.suggestionConfirmed).length;
     res.json({
       configured: isGitHubConfigured(),
-      callbackUrl: `${getAppBaseUrl()}/auth/callback`,
+      callbackUrl: `${resolveOAuthCallbackOrigin(req.headers)}/auth/callback`,
       integration: integrationRows[0] ?? null,
       repositories: repos,
       syncLogs,
@@ -412,17 +411,31 @@ router.get('/github/status', async (req: AuthRequest, res) => {
 });
 
 router.get('/github/auth-url', async (req: AuthRequest, res) => {
+  const callbackOrigin = resolveOAuthCallbackOrigin(req.headers);
+  const redirectUri = `${callbackOrigin}/auth/callback`;
+
   if (!isGitHubConfigured()) {
     res.status(503).json({
       error: 'GitHub OAuth is not configured yet. Add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in Settings > Secrets.',
-      callbackUrl: `${getAppBaseUrl()}/auth/callback`,
+      callbackUrl: redirectUri,
     });
     return;
   }
+
+  // Refuse to mint a cookie on a mismatched domain (e.g. legacy Cloud Run URL) so the nonce
+  // cookie and callback URL are always issued on the exact same trusted hostname.
+  const requestOrigin = getExplicitRequestOrigin(req.headers);
+  if (requestOrigin && requestOrigin !== callbackOrigin) {
+    res.status(409).json({
+      error: `Please open LifeOS on ${callbackOrigin} before connecting GitHub so the security cookie matches the callback domain.`,
+      callbackUrl: redirectUri,
+    });
+    return;
+  }
+
   try {
     const includePrivate = req.query['includePrivate'] === 'true';
     const scope = includePrivate ? 'read:user repo' : 'read:user public_repo';
-    const redirectUri = `${getAppBaseUrl()}/auth/callback`;
     const { state, nonce } = await createOAuthState(req.user!.uid, redirectUri, 'github');
 
     res.cookie('oauth_state_nonce', nonce, {
@@ -623,13 +636,16 @@ router.post('/github/repos/:id/sync', async (req: AuthRequest, res) => {
     }
 
     const base = `https://api.github.com/repos/${encodeURIComponent(repo.ownerLogin)}/${encodeURIComponent(repo.name)}`;
-    const sinceQuery = repo.syncCursor ? `&since=${encodeURIComponent(repo.syncCursor)}` : '';
+    const fullBackfill = req.query['full'] === 'true' || !repo.syncCursor;
+    const sinceQuery = !fullBackfill && repo.syncCursor ? `&since=${encodeURIComponent(repo.syncCursor)}` : '';
+    const commitPerPage = fullBackfill ? 100 : 50;
 
-    const [commitsRes, issuesRes, prsRes, releasesRes] = await Promise.all([
-      githubFetch(`${base}/commits?per_page=30${sinceQuery}`, creds.token),
-      githubFetch(`${base}/issues?state=all&per_page=50&sort=updated`, creds.token),
-      githubFetch(`${base}/pulls?state=all&per_page=50&sort=updated`, creds.token),
-      githubFetch(`${base}/releases?per_page=10`, creds.token),
+    const [commitsRes, issuesRes, prsRes, releasesRes, readmeRes] = await Promise.all([
+      githubFetch(`${base}/commits?per_page=${commitPerPage}${sinceQuery}`, creds.token),
+      githubFetch(`${base}/issues?state=all&per_page=100&sort=updated`, creds.token),
+      githubFetch(`${base}/pulls?state=all&per_page=100&sort=updated`, creds.token),
+      githubFetch(`${base}/releases?per_page=30`, creds.token),
+      githubFetch(`${base}/readme`, creds.token),
     ]);
 
     let itemsSynced = 0;
@@ -639,6 +655,8 @@ router.post('/github/repos/:id/sync', async (req: AuthRequest, res) => {
         const sha = str(c['sha'], 64);
         const commitObj = (c['commit'] || {}) as { message?: string; author?: { name?: string; date?: string } };
         if (!sha) continue;
+        const rawMessage = str(commitObj.message, 2000);
+        const authorObj = (c['author'] || {}) as { login?: string };
         await db
           .insert(githubRepositoryActivity)
           .values({
@@ -647,11 +665,12 @@ router.post('/github/repos/:id/sync', async (req: AuthRequest, res) => {
             repoId: repo.id,
             eventType: 'commit',
             externalId: sha,
-            title: str((commitObj.message || '').split('\n')[0], 240) || sha.slice(0, 7),
-            author: str(commitObj.author?.name, 120),
+            title: str(rawMessage.split('\n')[0], 240) || sha.slice(0, 7),
+            author: str(commitObj.author?.name || authorObj.login, 120),
             url: sanitizeHttpUrl(c['html_url']),
             state: 'committed',
             provenance: 'github_confirmed',
+            metadata: { shortSha: sha.slice(0, 7), authorLogin: str(authorObj.login, 120) },
             occurredAt: commitObj.author?.date ? new Date(commitObj.author.date) : new Date(),
           })
           .onConflictDoNothing();
@@ -842,16 +861,29 @@ router.post('/github/repos/:id/sync', async (req: AuthRequest, res) => {
     }
 
     const now = new Date();
-    await db
-      .update(githubRepositories)
-      .set({
-        openIssuesCount,
-        openPrsCount,
-        lastSyncedAt: now,
-        syncCursor: now.toISOString(),
-        updatedAt: now,
-      })
-      .where(eq(githubRepositories.id, repo.id));
+    const repoUpdate: Record<string, unknown> = {
+      openIssuesCount,
+      openPrsCount,
+      lastSyncedAt: now,
+      syncCursor: now.toISOString(),
+      updatedAt: now,
+    };
+
+    if (readmeRes.ok && readmeRes.data && typeof readmeRes.data === 'object') {
+      const rm = readmeRes.data as { content?: string; encoding?: string; html_url?: string };
+      if (rm.encoding === 'base64' && typeof rm.content === 'string') {
+        const decoded = Buffer.from(rm.content.replace(/\s+/g, ''), 'base64').toString('utf8').slice(0, 200_000);
+        repoUpdate['readmeContent'] = decoded;
+        repoUpdate['readmeUrl'] = sanitizeHttpUrl(rm.html_url);
+        repoUpdate['readmeUpdatedAt'] = now;
+      }
+    } else if (readmeRes.status === 404) {
+      repoUpdate['readmeContent'] = null;
+      repoUpdate['readmeUrl'] = null;
+      repoUpdate['readmeUpdatedAt'] = now;
+    }
+
+    await db.update(githubRepositories).set(repoUpdate).where(eq(githubRepositories.id, repo.id));
 
     await db.insert(integrationSyncLogs).values({
       id: genId('sync'),
@@ -870,40 +902,542 @@ router.post('/github/repos/:id/sync', async (req: AuthRequest, res) => {
   }
 });
 
+const ROADMAP_STATUSES = new Set(['planned', 'in_progress', 'blocked', 'completed']);
+const TASK_PRIORITIES = new Set(['low', 'medium', 'high']);
+
+function parsePagination(query: Request['query']) {
+  const page = Math.max(1, Number.parseInt(String(query['page'] || '1'), 10) || 1);
+  const pageSize = Math.min(50, Math.max(5, Number.parseInt(String(query['pageSize'] || '10'), 10) || 10));
+  return { page, pageSize, offset: (page - 1) * pageSize };
+}
+
+function buildMilestoneSummaries(
+  milestones: Array<typeof githubRepoMilestones.$inferSelect>,
+  roadmapTasks: Array<typeof githubRepoTasks.$inferSelect>,
+) {
+  return milestones.map((m) => {
+    const associated = roadmapTasks.filter((t) => t.milestoneId === m.id);
+    const totalTasks = associated.length;
+    const completedTasks = associated.filter((t) => t.status === 'completed').length;
+    const blockedTasks = associated.filter((t) => t.status === 'blocked').length;
+    const inProgressTasks = associated.filter((t) => t.status === 'in_progress').length;
+    // Never invent progress when no tasks are attached
+    const progressPercent = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : null;
+    return {
+      ...m,
+      totalTasks,
+      completedTasks,
+      blockedTasks,
+      inProgressTasks,
+      progressPercent,
+    };
+  });
+}
+
 router.get('/github/repos/:id/details', async (req: AuthRequest, res) => {
   try {
     const uid = req.user!.uid;
     const repoId = String(req.params['id']);
-    const [repoRows, issues, prs, activity, links] = await Promise.all([
+    const [
+      repoRows,
+      allIssues,
+      allPrs,
+      links,
+      milestones,
+      roadmapTasks,
+      commitCountRows,
+      releaseCountRows,
+    ] = await Promise.all([
       db.select().from(githubRepositories).where(and(eq(githubRepositories.id, repoId), eq(githubRepositories.userId, uid))).limit(1),
       db.select().from(githubLinkedIssues).where(and(eq(githubLinkedIssues.repoId, repoId), eq(githubLinkedIssues.userId, uid))).orderBy(desc(githubLinkedIssues.githubUpdatedAt)),
       db.select().from(githubLinkedPullRequests).where(and(eq(githubLinkedPullRequests.repoId, repoId), eq(githubLinkedPullRequests.userId, uid))).orderBy(desc(githubLinkedPullRequests.githubUpdatedAt)),
-      db.select().from(githubRepositoryActivity).where(and(eq(githubRepositoryActivity.repoId, repoId), eq(githubRepositoryActivity.userId, uid))).orderBy(desc(githubRepositoryActivity.occurredAt)).limit(80),
       db.select().from(githubTaskLinks).where(and(eq(githubTaskLinks.repoId, repoId), eq(githubTaskLinks.userId, uid))),
+      db.select().from(githubRepoMilestones).where(and(eq(githubRepoMilestones.repoId, repoId), eq(githubRepoMilestones.userId, uid))).orderBy(desc(githubRepoMilestones.createdAt)),
+      db.select().from(githubRepoTasks).where(and(eq(githubRepoTasks.repoId, repoId), eq(githubRepoTasks.userId, uid))).orderBy(desc(githubRepoTasks.updatedAt)),
+      db.select({ total: count() }).from(githubRepositoryActivity).where(and(eq(githubRepositoryActivity.repoId, repoId), eq(githubRepositoryActivity.userId, uid), eq(githubRepositoryActivity.eventType, 'commit'))),
+      db.select({ total: count() }).from(githubRepositoryActivity).where(and(eq(githubRepositoryActivity.repoId, repoId), eq(githubRepositoryActivity.userId, uid), eq(githubRepositoryActivity.eventType, 'release'))),
     ]);
     if (!repoRows[0]) {
       res.status(404).json({ error: 'Repository not found.' });
       return;
     }
+
+    const repo = repoRows[0];
+    const openIssues = allIssues.filter((i) => i.state === 'open');
+    const closedIssues = allIssues.filter((i) => i.state === 'closed');
+    const openPrs = allPrs.filter((p) => p.state === 'open');
+    const mergedPrs = allPrs.filter((p) => p.state === 'merged');
+    const closedUnmergedPrs = allPrs.filter((p) => p.state === 'closed');
+
+    const [recentCommits, releases] = await Promise.all([
+      db
+        .select()
+        .from(githubRepositoryActivity)
+        .where(and(eq(githubRepositoryActivity.repoId, repoId), eq(githubRepositoryActivity.userId, uid), eq(githubRepositoryActivity.eventType, 'commit')))
+        .orderBy(desc(githubRepositoryActivity.occurredAt))
+        .limit(10),
+      db
+        .select()
+        .from(githubRepositoryActivity)
+        .where(and(eq(githubRepositoryActivity.repoId, repoId), eq(githubRepositoryActivity.userId, uid), eq(githubRepositoryActivity.eventType, 'release')))
+        .orderBy(desc(githubRepositoryActivity.occurredAt))
+        .limit(10),
+    ]);
+
+    const milestoneSummaries = buildMilestoneSummaries(milestones, roadmapTasks);
+
     res.json({
-      repository: repoRows[0],
+      repository: {
+        ...repo,
+        readmeContent: undefined, // sent separately under `readme`
+      },
+      readme: {
+        content: repo.readmeContent,
+        url: repo.readmeUrl || (repo.url ? `${repo.url}#readme` : ''),
+        updatedAt: repo.readmeUpdatedAt,
+      },
+      counts: {
+        commits: Number(commitCountRows[0]?.total ?? 0),
+        releases: Number(releaseCountRows[0]?.total ?? 0),
+        openIssues: openIssues.length,
+        closedIssues: closedIssues.length,
+        openPrs: openPrs.length,
+        mergedPrs: mergedPrs.length,
+        closedUnmergedPrs: closedUnmergedPrs.length,
+        roadmapTotal: roadmapTasks.length,
+        roadmapPlanned: roadmapTasks.filter((t) => t.status === 'planned').length,
+        roadmapInProgress: roadmapTasks.filter((t) => t.status === 'in_progress').length,
+        roadmapBlocked: roadmapTasks.filter((t) => t.status === 'blocked').length,
+        roadmapCompleted: roadmapTasks.filter((t) => t.status === 'completed').length,
+        milestones: milestones.length,
+      },
+      // Commits are intentionally kept separate from completedWork (never auto-classified as completed features)
+      recentCommits,
       completedWork: {
-        mergedPrs: prs.filter((p) => p.state === 'merged'),
-        closedIssues: issues.filter((i) => i.state === 'closed'),
-        commits: activity.filter((a) => a.eventType === 'commit'),
-        releases: activity.filter((a) => a.eventType === 'release'),
+        mergedPrs: mergedPrs.slice(0, 10),
+        closedIssues: closedIssues.slice(0, 10),
+        releases,
       },
       pendingWork: {
-        openIssues: issues.filter((i) => i.state === 'open'),
-        openPrs: prs.filter((p) => p.state === 'open'),
+        openIssues: openIssues.slice(0, 10),
+        openPrs: openPrs.slice(0, 10),
         linkedTasks: links,
       },
-      activity,
+      issueOptions: allIssues.map((i) => ({ issueNumber: i.issueNumber, title: i.title, state: i.state, url: i.url })),
+      prOptions: allPrs.map((p) => ({ prNumber: p.prNumber, title: p.title, state: p.state, url: p.url })),
+      milestones: milestoneSummaries,
+      roadmapTasks,
       taskLinks: links,
     });
   } catch (err) {
     console.error('GitHub repo details error:', err);
     res.status(500).json({ error: 'Failed to load repository details.' });
+  }
+});
+
+// Dedicated README fetch (returns cached copy unless ?refresh=true or missing)
+router.get('/github/repos/:id/readme', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const forceRefresh = req.query['refresh'] === 'true';
+    const [repo] = await db
+      .select()
+      .from(githubRepositories)
+      .where(and(eq(githubRepositories.id, repoId), eq(githubRepositories.userId, uid)))
+      .limit(1);
+    if (!repo) {
+      res.status(404).json({ error: 'Repository not found.' });
+      return;
+    }
+
+    if (!forceRefresh && repo.readmeUpdatedAt) {
+      res.json({
+        content: repo.readmeContent,
+        url: repo.readmeUrl || (repo.url ? `${repo.url}#readme` : ''),
+        updatedAt: repo.readmeUpdatedAt,
+      });
+      return;
+    }
+
+    const creds = await getDecryptedGitHubToken(uid);
+    if (!creds) {
+      res.json({
+        content: repo.readmeContent,
+        url: repo.readmeUrl || (repo.url ? `${repo.url}#readme` : ''),
+        updatedAt: repo.readmeUpdatedAt,
+        warning: 'GitHub is not connected; showing cached README if available.',
+      });
+      return;
+    }
+
+    const readmeRes = await githubFetch(
+      `https://api.github.com/repos/${encodeURIComponent(repo.ownerLogin)}/${encodeURIComponent(repo.name)}/readme`,
+      creds.token,
+    );
+    const now = new Date();
+    if (readmeRes.ok && readmeRes.data && typeof readmeRes.data === 'object') {
+      const rm = readmeRes.data as { content?: string; encoding?: string; html_url?: string };
+      const decoded =
+        rm.encoding === 'base64' && typeof rm.content === 'string'
+          ? Buffer.from(rm.content.replace(/\s+/g, ''), 'base64').toString('utf8').slice(0, 200_000)
+          : null;
+      const readmeUrl = sanitizeHttpUrl(rm.html_url);
+      await db
+        .update(githubRepositories)
+        .set({ readmeContent: decoded, readmeUrl, readmeUpdatedAt: now, updatedAt: now })
+        .where(eq(githubRepositories.id, repo.id));
+      res.json({ content: decoded, url: readmeUrl, updatedAt: now });
+      return;
+    }
+    if (readmeRes.status === 404) {
+      await db
+        .update(githubRepositories)
+        .set({ readmeContent: null, readmeUrl: null, readmeUpdatedAt: now, updatedAt: now })
+        .where(eq(githubRepositories.id, repo.id));
+      res.json({ content: null, url: '', updatedAt: now });
+      return;
+    }
+    res.status(readmeRes.status === 429 ? 429 : 502).json({ error: readmeRes.error || 'Failed to fetch README.' });
+  } catch (err) {
+    console.error('GitHub README fetch error:', err);
+    res.status(500).json({ error: 'Failed to load repository README.' });
+  }
+});
+
+// Paginated commits endpoint
+router.get('/github/repos/:id/commits', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const { page, pageSize, offset } = parsePagination(req.query);
+    const whereClause = and(
+      eq(githubRepositoryActivity.repoId, repoId),
+      eq(githubRepositoryActivity.userId, uid),
+      eq(githubRepositoryActivity.eventType, 'commit'),
+    );
+    const [items, totalRows] = await Promise.all([
+      db.select().from(githubRepositoryActivity).where(whereClause).orderBy(desc(githubRepositoryActivity.occurredAt)).limit(pageSize).offset(offset),
+      db.select({ total: count() }).from(githubRepositoryActivity).where(whereClause),
+    ]);
+    const total = Number(totalRows[0]?.total ?? 0);
+    res.json({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
+  } catch (err) {
+    console.error('GitHub commits pagination error:', err);
+    res.status(500).json({ error: 'Failed to load commits.' });
+  }
+});
+
+// Paginated issues endpoint
+router.get('/github/repos/:id/issues', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const state = str(req.query['state'], 20) || 'open';
+    const { page, pageSize, offset } = parsePagination(req.query);
+    const whereClause =
+      state === 'all'
+        ? and(eq(githubLinkedIssues.repoId, repoId), eq(githubLinkedIssues.userId, uid))
+        : and(eq(githubLinkedIssues.repoId, repoId), eq(githubLinkedIssues.userId, uid), eq(githubLinkedIssues.state, state === 'closed' ? 'closed' : 'open'));
+    const [items, totalRows] = await Promise.all([
+      db.select().from(githubLinkedIssues).where(whereClause).orderBy(desc(githubLinkedIssues.githubUpdatedAt)).limit(pageSize).offset(offset),
+      db.select({ total: count() }).from(githubLinkedIssues).where(whereClause),
+    ]);
+    const total = Number(totalRows[0]?.total ?? 0);
+    res.json({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
+  } catch (err) {
+    console.error('GitHub issues pagination error:', err);
+    res.status(500).json({ error: 'Failed to load issues.' });
+  }
+});
+
+// Paginated pull requests endpoint
+router.get('/github/repos/:id/pulls', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const state = str(req.query['state'], 20) || 'open';
+    const { page, pageSize, offset } = parsePagination(req.query);
+    const validState = ['open', 'merged', 'closed'].includes(state) ? state : 'open';
+    const whereClause =
+      state === 'all'
+        ? and(eq(githubLinkedPullRequests.repoId, repoId), eq(githubLinkedPullRequests.userId, uid))
+        : and(eq(githubLinkedPullRequests.repoId, repoId), eq(githubLinkedPullRequests.userId, uid), eq(githubLinkedPullRequests.state, validState));
+    const [items, totalRows] = await Promise.all([
+      db.select().from(githubLinkedPullRequests).where(whereClause).orderBy(desc(githubLinkedPullRequests.githubUpdatedAt)).limit(pageSize).offset(offset),
+      db.select({ total: count() }).from(githubLinkedPullRequests).where(whereClause),
+    ]);
+    const total = Number(totalRows[0]?.total ?? 0);
+    res.json({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
+  } catch (err) {
+    console.error('GitHub pulls pagination error:', err);
+    res.status(500).json({ error: 'Failed to load pull requests.' });
+  }
+});
+
+// Paginated releases endpoint
+router.get('/github/repos/:id/releases', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const { page, pageSize, offset } = parsePagination(req.query);
+    const whereClause = and(
+      eq(githubRepositoryActivity.repoId, repoId),
+      eq(githubRepositoryActivity.userId, uid),
+      eq(githubRepositoryActivity.eventType, 'release'),
+    );
+    const [items, totalRows] = await Promise.all([
+      db.select().from(githubRepositoryActivity).where(whereClause).orderBy(desc(githubRepositoryActivity.occurredAt)).limit(pageSize).offset(offset),
+      db.select({ total: count() }).from(githubRepositoryActivity).where(whereClause),
+    ]);
+    const total = Number(totalRows[0]?.total ?? 0);
+    res.json({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
+  } catch (err) {
+    console.error('GitHub releases pagination error:', err);
+    res.status(500).json({ error: 'Failed to load releases.' });
+  }
+});
+
+// Repository Milestones CRUD (progress calculated from linked roadmap tasks)
+router.post('/github/repos/:id/milestones', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const [repo] = await db
+      .select({ id: githubRepositories.id })
+      .from(githubRepositories)
+      .where(and(eq(githubRepositories.id, repoId), eq(githubRepositories.userId, uid)))
+      .limit(1);
+    if (!repo) {
+      res.status(404).json({ error: 'Repository not found.' });
+      return;
+    }
+    const title = str(req.body?.title, 180);
+    if (!title) {
+      res.status(400).json({ error: 'Milestone title is required.' });
+      return;
+    }
+    const dueRaw = str(req.body?.dueDate, 20);
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(dueRaw) ? dueRaw : null;
+    const status = ROADMAP_STATUSES.has(req.body?.status) ? req.body.status : 'planned';
+    const [created] = await db
+      .insert(githubRepoMilestones)
+      .values({
+        id: genId('grm'),
+        userId: uid,
+        repoId,
+        title,
+        description: str(req.body?.description, 1000),
+        dueDate,
+        status,
+      })
+      .returning();
+    res.status(201).json({ milestone: { ...created, totalTasks: 0, completedTasks: 0, blockedTasks: 0, inProgressTasks: 0, progressPercent: null } });
+  } catch (err) {
+    console.error('Create repo milestone error:', err);
+    res.status(500).json({ error: 'Failed to create milestone.' });
+  }
+});
+
+router.patch('/github/repos/:id/milestones/:milestoneId', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const milestoneId = String(req.params['milestoneId']);
+    const update: Record<string, unknown> = { updatedAt: new Date() };
+    if (typeof req.body?.title === 'string' && req.body.title.trim()) update['title'] = str(req.body.title, 180);
+    if (typeof req.body?.description === 'string') update['description'] = str(req.body.description, 1000);
+    if (req.body?.dueDate !== undefined) {
+      const d = str(req.body.dueDate, 20);
+      update['dueDate'] = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+    }
+    if (ROADMAP_STATUSES.has(req.body?.status)) update['status'] = req.body.status;
+
+    const [updated] = await db
+      .update(githubRepoMilestones)
+      .set(update)
+      .where(and(eq(githubRepoMilestones.id, milestoneId), eq(githubRepoMilestones.repoId, repoId), eq(githubRepoMilestones.userId, uid)))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Milestone not found.' });
+      return;
+    }
+    res.json({ milestone: updated });
+  } catch (err) {
+    console.error('Update repo milestone error:', err);
+    res.status(500).json({ error: 'Failed to update milestone.' });
+  }
+});
+
+router.delete('/github/repos/:id/milestones/:milestoneId', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const milestoneId = String(req.params['milestoneId']);
+    await db
+      .delete(githubRepoMilestones)
+      .where(and(eq(githubRepoMilestones.id, milestoneId), eq(githubRepoMilestones.repoId, repoId), eq(githubRepoMilestones.userId, uid)));
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete repo milestone error:', err);
+    res.status(500).json({ error: 'Failed to delete milestone.' });
+  }
+});
+
+// Repository Manual Tasks & Roadmap CRUD (kept separate from GitHub-confirmed activity)
+router.post('/github/repos/:id/tasks', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const [repo] = await db
+      .select({ id: githubRepositories.id, url: githubRepositories.url })
+      .from(githubRepositories)
+      .where(and(eq(githubRepositories.id, repoId), eq(githubRepositories.userId, uid)))
+      .limit(1);
+    if (!repo) {
+      res.status(404).json({ error: 'Repository not found.' });
+      return;
+    }
+    const title = str(req.body?.title, 200);
+    if (!title) {
+      res.status(400).json({ error: 'Task title is required.' });
+      return;
+    }
+    const status = ROADMAP_STATUSES.has(req.body?.status) ? req.body.status : 'planned';
+    const priority = TASK_PRIORITIES.has(req.body?.priority) ? req.body.priority : 'medium';
+    const dueRaw = str(req.body?.dueDate, 20);
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(dueRaw) ? dueRaw : null;
+
+    let milestoneId: string | null = null;
+    if (typeof req.body?.milestoneId === 'string' && req.body.milestoneId) {
+      const [ms] = await db
+        .select({ id: githubRepoMilestones.id })
+        .from(githubRepoMilestones)
+        .where(and(eq(githubRepoMilestones.id, req.body.milestoneId), eq(githubRepoMilestones.repoId, repoId), eq(githubRepoMilestones.userId, uid)))
+        .limit(1);
+      if (ms) milestoneId = ms.id;
+    }
+
+    const linkedIssueNumber = Number.isInteger(Number(req.body?.linkedIssueNumber)) && Number(req.body?.linkedIssueNumber) > 0
+      ? Number(req.body.linkedIssueNumber)
+      : null;
+    const linkedPrNumber = Number.isInteger(Number(req.body?.linkedPrNumber)) && Number(req.body?.linkedPrNumber) > 0
+      ? Number(req.body.linkedPrNumber)
+      : null;
+
+    let linkedExternalUrl = sanitizeHttpUrl(req.body?.linkedExternalUrl);
+    if (!linkedExternalUrl && linkedPrNumber) {
+      const [pr] = await db
+        .select({ url: githubLinkedPullRequests.url })
+        .from(githubLinkedPullRequests)
+        .where(and(eq(githubLinkedPullRequests.repoId, repoId), eq(githubLinkedPullRequests.prNumber, linkedPrNumber)))
+        .limit(1);
+      linkedExternalUrl = pr?.url || (repo.url ? `${repo.url}/pull/${linkedPrNumber}` : '');
+    } else if (!linkedExternalUrl && linkedIssueNumber) {
+      const [iss] = await db
+        .select({ url: githubLinkedIssues.url })
+        .from(githubLinkedIssues)
+        .where(and(eq(githubLinkedIssues.repoId, repoId), eq(githubLinkedIssues.issueNumber, linkedIssueNumber)))
+        .limit(1);
+      linkedExternalUrl = iss?.url || (repo.url ? `${repo.url}/issues/${linkedIssueNumber}` : '');
+    }
+
+    const [created] = await db
+      .insert(githubRepoTasks)
+      .values({
+        id: genId('grt'),
+        userId: uid,
+        repoId,
+        milestoneId,
+        title,
+        description: str(req.body?.description, 1000),
+        status,
+        priority,
+        dueDate,
+        linkedIssueNumber,
+        linkedPrNumber,
+        linkedExternalUrl,
+        provenance: 'lifeos_manual',
+        completedAt: status === 'completed' ? new Date() : null,
+      })
+      .returning();
+    res.status(201).json({ task: created });
+  } catch (err) {
+    console.error('Create repo task error:', err);
+    res.status(500).json({ error: 'Failed to create roadmap task.' });
+  }
+});
+
+router.patch('/github/repos/:id/tasks/:taskId', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const taskId = String(req.params['taskId']);
+    const update: Record<string, unknown> = { updatedAt: new Date() };
+
+    if (typeof req.body?.title === 'string' && req.body.title.trim()) update['title'] = str(req.body.title, 200);
+    if (typeof req.body?.description === 'string') update['description'] = str(req.body.description, 1000);
+    if (ROADMAP_STATUSES.has(req.body?.status)) {
+      update['status'] = req.body.status;
+      update['completedAt'] = req.body.status === 'completed' ? new Date() : null;
+    }
+    if (TASK_PRIORITIES.has(req.body?.priority)) update['priority'] = req.body.priority;
+    if (req.body?.dueDate !== undefined) {
+      const d = str(req.body.dueDate, 20);
+      update['dueDate'] = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+    }
+    if (req.body?.milestoneId !== undefined) {
+      if (!req.body.milestoneId) {
+        update['milestoneId'] = null;
+      } else {
+        const [ms] = await db
+          .select({ id: githubRepoMilestones.id })
+          .from(githubRepoMilestones)
+          .where(and(eq(githubRepoMilestones.id, String(req.body.milestoneId)), eq(githubRepoMilestones.repoId, repoId), eq(githubRepoMilestones.userId, uid)))
+          .limit(1);
+        update['milestoneId'] = ms ? ms.id : null;
+      }
+    }
+    if (req.body?.linkedIssueNumber !== undefined) {
+      const n = Number(req.body.linkedIssueNumber);
+      update['linkedIssueNumber'] = Number.isInteger(n) && n > 0 ? n : null;
+    }
+    if (req.body?.linkedPrNumber !== undefined) {
+      const n = Number(req.body.linkedPrNumber);
+      update['linkedPrNumber'] = Number.isInteger(n) && n > 0 ? n : null;
+    }
+    if (req.body?.linkedExternalUrl !== undefined) {
+      update['linkedExternalUrl'] = sanitizeHttpUrl(req.body.linkedExternalUrl);
+    }
+
+    const [updated] = await db
+      .update(githubRepoTasks)
+      .set(update)
+      .where(and(eq(githubRepoTasks.id, taskId), eq(githubRepoTasks.repoId, repoId), eq(githubRepoTasks.userId, uid)))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Task not found.' });
+      return;
+    }
+    res.json({ task: updated });
+  } catch (err) {
+    console.error('Update repo task error:', err);
+    res.status(500).json({ error: 'Failed to update roadmap task.' });
+  }
+});
+
+router.delete('/github/repos/:id/tasks/:taskId', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const repoId = String(req.params['id']);
+    const taskId = String(req.params['taskId']);
+    await db
+      .delete(githubRepoTasks)
+      .where(and(eq(githubRepoTasks.id, taskId), eq(githubRepoTasks.repoId, repoId), eq(githubRepoTasks.userId, uid)));
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete repo task error:', err);
+    res.status(500).json({ error: 'Failed to delete roadmap task.' });
   }
 });
 
@@ -941,6 +1475,35 @@ router.post('/github/task-links', async (req: AuthRequest, res) => {
       res.status(400).json({ error: 'Task and repository are required.' });
       return;
     }
+    const rawRef = str(req.body?.externalRef, 80);
+    let externalUrl = sanitizeHttpUrl(req.body?.externalUrl);
+    let externalState = str(req.body?.externalState, 30) || 'open';
+
+    const refNum = Number(rawRef.replace(/^#/, ''));
+    if (!externalUrl && Number.isInteger(refNum) && refNum > 0) {
+      if (linkType === 'pr') {
+        const [pr] = await db
+          .select({ url: githubLinkedPullRequests.url, state: githubLinkedPullRequests.state })
+          .from(githubLinkedPullRequests)
+          .where(and(eq(githubLinkedPullRequests.repoId, repoId), eq(githubLinkedPullRequests.userId, uid), eq(githubLinkedPullRequests.prNumber, refNum)))
+          .limit(1);
+        if (pr) {
+          externalUrl = pr.url;
+          externalState = pr.state;
+        }
+      } else if (linkType === 'issue') {
+        const [iss] = await db
+          .select({ url: githubLinkedIssues.url, state: githubLinkedIssues.state })
+          .from(githubLinkedIssues)
+          .where(and(eq(githubLinkedIssues.repoId, repoId), eq(githubLinkedIssues.userId, uid), eq(githubLinkedIssues.issueNumber, refNum)))
+          .limit(1);
+        if (iss) {
+          externalUrl = iss.url;
+          externalState = iss.state;
+        }
+      }
+    }
+
     const [created] = await db
       .insert(githubTaskLinks)
       .values({
@@ -949,10 +1512,10 @@ router.post('/github/task-links', async (req: AuthRequest, res) => {
         taskId,
         repoId,
         linkType,
-        externalRef: str(req.body?.externalRef, 80),
+        externalRef: rawRef,
         externalTitle: str(req.body?.externalTitle, 240),
-        externalUrl: sanitizeHttpUrl(req.body?.externalUrl),
-        externalState: str(req.body?.externalState, 30) || 'open',
+        externalUrl,
+        externalState,
         provenance: 'lifeos_manual',
       })
       .returning();

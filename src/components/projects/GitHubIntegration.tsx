@@ -252,15 +252,34 @@ export const GitHubIntegration: React.FC = () => {
           </div>
         )}
 
-        {status && callbackOriginMismatch && (
-          <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-[11px] text-amber-500 space-y-1">
-            <p className="font-medium">OAuth hostname mismatch detected.</p>
-            <p>
-              You are viewing <span className="font-mono break-all">{window.location.origin}</span>, but the backend OAuth callback is set to{' '}
-              <span className="font-mono break-all">{status.callbackUrl}</span>. Open LifeOS on that same domain before connecting GitHub so the security cookie is sent to the callback.
-            </p>
-          </div>
-        )}
+        {status && callbackOriginMismatch && (() => {
+          let callbackOrigin = '';
+          try {
+            const parsed = new URL(status.callbackUrl);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+              callbackOrigin = parsed.origin;
+            }
+          } catch {
+            callbackOrigin = '';
+          }
+          return (
+            <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-[11px] text-amber-500 space-y-1.5">
+              <p className="font-medium">OAuth hostname mismatch detected.</p>
+              <p>
+                You are viewing <span className="font-mono break-all">{window.location.origin}</span>, but the backend OAuth callback is set to{' '}
+                <span className="font-mono break-all">{status.callbackUrl}</span>. Open LifeOS on that same domain before connecting GitHub so the security cookie is sent to the callback.
+              </p>
+              {callbackOrigin && (
+                <a
+                  href={`${callbackOrigin}${window.location.pathname}${window.location.search}`}
+                  className="inline-flex items-center gap-1 font-medium underline hover:opacity-80"
+                >
+                  Open {callbackOrigin} <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+          );
+        })()}
 
         {status?.integration?.lastSyncError && (
           <p className="text-xs text-red-500">{status.integration.lastSyncError}</p>

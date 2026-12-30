@@ -41,6 +41,7 @@ export const HabitsView: React.FC = () => {
     yoga: Pick<React.ComponentProps<typeof YogaPanel>, 'programme' | 'sessions'>;
     suggestions: RoutineSuggestion[];
   } | null>(null);
+  const [comfortNote, setComfortNote] = useState<string | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -59,9 +60,34 @@ export const HabitsView: React.FC = () => {
     }
   };
 
+  const loadComfortContext = async () => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const [cRes, dRes] = await Promise.all([
+      authFetch(`/api/cycle/summary?date=${todayIso}`),
+      authFetch(`/api/daily-checkin?date=${todayIso}`),
+    ]);
+    const cData = cRes.ok ? await cRes.json() : null;
+    const dData = dRes.ok ? await dRes.json() : null;
+    const symptoms: string[] = cData?.todayLog?.physicalSymptoms || [];
+    const energy: number | null = cData?.todayLog?.energyLevel ?? dData?.checkIn?.energyLevel ?? null;
+    const hasDiscomfort = symptoms.some((s) => /cramp|back|fatigue|headache|nausea|dizz/i.test(s));
+    if (hasDiscomfort || (typeof energy === 'number' && energy <= 2)) {
+      setComfortNote(
+        'Based on what you logged today (lower energy or physical discomfort), you may prefer gentle stretching, shorter movement, or rest. Choose whatever feels right — rest is always respected.',
+      );
+    } else if (typeof energy === 'number' && energy >= 4) {
+      setComfortNote(
+        'You logged strong energy today — feel free to follow your usual session or adjust duration as you prefer.',
+      );
+    } else {
+      setComfortNote(null);
+    }
+  };
+
   useEffect(() => {
     loadHobbies();
     loadRoutines();
+    loadComfortContext();
   }, []);
 
   const getTodayMode = (habitId: string) =>
@@ -109,11 +135,18 @@ export const HabitsView: React.FC = () => {
         />
       )}
       {tab === 'yoga' && routinesData && (
-        <YogaPanel
-          programme={routinesData.yoga.programme}
-          sessions={routinesData.yoga.sessions}
-          onReload={() => { loadRoutines(); hydrate(); }}
-        />
+        <div className="space-y-4">
+          {comfortNote && (
+            <div className="rounded-xl border border-brand/25 bg-brand/5 px-4 py-3 text-xs text-stone-700 dark:text-stone-300">
+              {comfortNote}
+            </div>
+          )}
+          <YogaPanel
+            programme={routinesData.yoga.programme}
+            sessions={routinesData.yoga.sessions}
+            onReload={() => { loadRoutines(); hydrate(); }}
+          />
+        </div>
       )}
 
       {tab === 'anchors' && (

@@ -46,6 +46,7 @@ export const preferencesUpdateSchema = z.object({
   sidebarCollapsed: z.boolean().optional(),
   aiPersonalityMode: z.enum(['adaptive', 'supportive', 'direct']).optional(),
   activeCategories: z.array(z.string().max(80)).optional(),
+  dashboardLayoutMode: z.enum(['compact', 'expanded']).optional(),
   dashboardWidgets: z
     .array(
       z.object({
@@ -119,3 +120,94 @@ export const goalCreateSchema = z.object({
   unit: z.string().max(30).optional().default('%'),
   progressPercent: z.number().int().min(0).max(100).optional().default(0),
 });
+
+const isoDateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const cycleSettingsSchema = z.object({
+  lastPeriodStartDate: isoDateStr.nullable().optional(),
+  lastPeriodEndDate: isoDateStr.nullable().optional(),
+  averageCycleLengthDays: z.number().int().min(18).max(60).nullable().optional(),
+  averagePeriodDurationDays: z.number().int().min(1).max(14).nullable().optional(),
+  regularity: z.enum(['regular', 'irregular', 'unsure']).optional(),
+  enableOvulationEstimate: z.boolean().optional(),
+  allowAiContext: z.boolean().optional(),
+  showDashboardWidget: z.boolean().optional(),
+  onboardingCompleted: z.boolean().optional(),
+  trackingPreferences: z
+    .object({
+      trackDischarge: z.boolean(),
+      trackSleep: z.boolean(),
+      trackExercise: z.boolean(),
+      trackAppetite: z.boolean(),
+      customSymptoms: z.array(z.string().trim().min(1).max(50)).max(25),
+    })
+    .optional(),
+  reminderPreferences: z
+    .object({
+      periodApproaching: z.boolean(),
+      daysBefore: z.number().int().min(0).max(7),
+      periodLogging: z.boolean(),
+      dailyCheckIn: z.boolean(),
+      personalReminder: z.boolean(),
+      personalReminderTime: z.string().regex(/^\d{2}:\d{2}$/),
+      personalReminderLabel: z.string().max(80),
+      discreetPreviews: z.boolean(),
+    })
+    .optional(),
+});
+
+export const cyclePeriodSchema = z.object({
+  startDate: isoDateStr,
+  endDate: isoDateStr.nullable().optional(),
+  notes: z.string().max(500).optional().default(''),
+});
+
+export const cycleDailyLogSchema = z.object({
+  bleedingFlow: z.enum(['none', 'spotting', 'light', 'medium', 'heavy']).optional().default('none'),
+  physicalSymptoms: z.array(z.string().trim().min(1).max(50)).max(25).optional().default([]),
+  customSymptoms: z.array(z.string().trim().min(1).max(50)).max(25).optional().default([]),
+  mood: z.string().max(40).optional().default(''),
+  irritability: z.number().int().min(0).max(5).nullable().optional(),
+  anxiety: z.number().int().min(0).max(5).nullable().optional(),
+  stress: z.number().int().min(0).max(5).nullable().optional(),
+  energyLevel: z.number().int().min(1).max(5).nullable().optional(),
+  sleepQuality: z.number().int().min(1).max(5).nullable().optional(),
+  appetite: z.enum(['', 'low', 'normal', 'increased', 'variable']).optional().default(''),
+  cravings: z.string().max(200).optional().default(''),
+  exercise: z.string().max(200).optional().default(''),
+  discharge: z.string().max(80).optional().default(''),
+  notes: z.string().max(1500).optional().default(''),
+});
+
+export const dailyCheckInSchema = z.object({
+  date: isoDateStr.optional(),
+  intention: z.string().max(300).optional().default(''),
+  mood: z.string().max(40).optional().default(''),
+  energyLevel: z.number().int().min(1).max(5).nullable().optional(),
+  notes: z.string().max(800).optional().default(''),
+});
+
+export const privacyPinSchema = z.string().regex(/^\d{4,6}$/, 'PIN must be 4 to 6 digits');
+
+export const privacyPinSetSchema = z.object({
+  pin: privacyPinSchema,
+  currentPin: privacyPinSchema.optional(),
+  autoLockMinutes: z.number().int().min(5).max(120).optional(),
+  maskNotificationsWhenLocked: z.boolean().optional(),
+});
+
+export const privacyPinVerifySchema = z.object({
+  pin: privacyPinSchema,
+});
+
+export const privacyLockUpdateSchema = z.object({
+  lockEnabled: z.boolean().optional(),
+  currentPin: privacyPinSchema.optional(),
+  autoLockMinutes: z.number().int().min(5).max(120).optional(),
+  maskNotificationsWhenLocked: z.boolean().optional(),
+});
+
+export const notificationSnoozeSchema = z.object({
+  minutes: z.number().int().min(5).max(1440).optional(),
+});
+

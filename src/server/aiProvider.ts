@@ -130,6 +130,7 @@ export interface PlannerContext {
       weakTopics: string[];
       lastActivityDate: string | null;
     };
+    priorityLanguages?: string[];
     practice?: {
       weeklyMinutes: number;
       recentSessions: Array<{ platform: string; title: string; topic: string; status: string; date: string }>;
@@ -153,6 +154,21 @@ export interface PlannerContext {
       todayLogs: Array<{ domain: string; slot: string; status: string }>;
       pendingSuggestions: string[];
     };
+    dailyCheckIn?: {
+      intention: string;
+      mood: string;
+      energyLevel: number | null;
+    } | null;
+    cycle?: {
+      enabled: boolean;
+      currentCycleDay: number | null;
+      periodStatus: string;
+      regularity: string;
+      todayFlow: string | null;
+      todaySymptoms: string[];
+      todayEnergy: number | null;
+      todayMood: string | null;
+    } | null;
   };
 }
 
@@ -248,9 +264,11 @@ Nutrition & Mess Menu context (use ONLY actual saved items; NEVER invent mess di
 Cross-module context (French/Duolingo, Career/Practice, GitHub synced repos/activity, Skincare/Haircare/Yoga). STRICT RULES:
 - Use ONLY real synced/stored data below. Flag stale/missing data honestly.
 - NEVER invent Duolingo streaks, XP, lessons, or GitHub commits/issues/PRs.
+- For language practice suggestions, respect crossModule.priorityLanguages when provided instead of scheduling all five languages equally.
 - For natural-language coding practice logs (e.g., "Solved 2 LeetCode DP problems for 50 minutes"), extract them into proposedPracticeSessions for user confirmation before saving.
 - For GitHub questions, summarize ONLY trackedRepos/recentActivity/openIssuesSample. NEVER claim you pushed commits, closed issues, or merged PRs.
 - For skincare/haircare/yoga, never prescribe active medications; advise a dermatologist for persistent irritation.
+- For optional user-authorized cycle/check-in context (only provided when user allowed it): if the user actually logged heavy flow, significant cramps/fatigue, or low energy (1-2/5), gently suggest lighter workloads, extra breaks, or minimum-version habits; if energy is good (4-5/5), keep their normal productive schedule; protect rest if desired. NEVER auto-cancel tasks or impose schedule changes (only propose for approval). NEVER diagnose PCOS, endometriosis, infertility, or any medical condition, and never cite cycle phase alone as a reason to prescribe exercises or restrict tasks.
 Cross-module data: ${JSON.stringify(ctx.crossModule ?? null)}
 Recent conversation: ${JSON.stringify(history.slice(-6))}`;
 
@@ -541,6 +559,63 @@ Never invent classes that are not present in the source.`;
         quizAnswer: string;
         accuracyNote: string;
       }>(interaction.output_text);
+    } catch (err) {
+      throw mapSdkError(err);
+    }
+  },
+
+  async chatLanguageTutor(params: {
+    language: string;
+    level: string;
+    mode: 'explain' | 'exercise' | 'correct' | 'quiz' | 'conversation' | 'pronunciation' | 'translation';
+    userMessage: string;
+    history: Array<{ role: string; content: string }>;
+    weakTopics?: string[];
+    tutorDefaultLanguage?: string;
+  }) {
+    const client = getClient();
+    const explanationLang = params.tutorDefaultLanguage?.trim() || 'English';
+    const weakNote =
+      params.weakTopics && params.weakTopics.length > 0
+        ? `Topics the learner has flagged for revision in ${params.language}: ${params.weakTopics.join(', ')}. Weave gentle practice on these when relevant.`
+        : '';
+    const modeDirectives: Record<typeof params.mode, string> = {
+      explain: 'Explain the requested grammar or usage rule clearly with 2–4 concise examples and transliteration where helpful (especially for Tamil or Sanskrit script).',
+      exercise: 'Provide a short, focused practice drill (3–5 prompts) matched to the learner level, followed by an answer key.',
+      correct: 'Gently correct the learner sentence(s): show the corrected version, highlight each change clearly, and explain why.',
+      quiz: 'Give a crisp 4-question mini-quiz covering level-appropriate vocabulary or grammar without revealing answers until asked (or in a clearly separated spoiler line at the end).',
+      conversation: `Hold a realistic, friendly roleplay/dialogue turn in ${params.language} matched to ${params.level}, with a brief ${explanationLang} hint so the learner can reply naturally.`,
+      pronunciation: 'Break down the sounds, syllable stress, retroflex/nasal/aspiration nuances, and provide phonetic approximations (noting AI pronunciation notes should be verified with audio/native speakers).',
+      translation: `Translate accurately between ${explanationLang} and ${params.language}, showing both literal structure and natural phrasing.`,
+    };
+    const systemInstruction = `You are a calm, encouraging, dedicated ${params.language} tutor inside LifeOS.
+STRICT ISOLATION: Teach ONLY ${params.language}. Do NOT mix in vocabulary, grammar, or examples from other languages unless the user explicitly asks to compare.
+EXPLANATION LANGUAGE: Write explanations, instructions, and feedback in ${explanationLang} by default, while keeping target-language examples in ${params.language} (with clear script + transliteration for Tamil and Sanskrit).
+LEARNER LEVEL: ${params.level}. Note: Tamil uses Levels 1–4 (Custom) and Sanskrit uses Levels 1–5 (Custom) — never label Tamil or Sanskrit as CEFR.
+MODE (${params.mode}): ${modeDirectives[params.mode]}
+${weakNote}
+HONESTY: NEVER claim to access Duolingo accounts, fabricate XP/streaks/completed lessons, or promise native-speaker perfection. Keep responses structured, practical, and easy to scan (no excessive fluff).`;
+
+    const historyText = params.history
+      .slice(-8)
+      .map((m) => `${m.role === 'assistant' ? 'Tutor' : 'Learner'}: ${m.content.slice(0, 800)}`)
+      .join('\n\n');
+    const promptInput = historyText
+      ? `Previous ${params.language} conversation:\n${historyText}\n\nLearner's new message:\n${params.userMessage}`
+      : params.userMessage;
+
+    try {
+      const interaction = await client.interactions.create({
+        model: DEFAULT_MODEL,
+        system_instruction: systemInstruction,
+        input: promptInput,
+        store: false,
+      });
+      const reply = interaction.output_text?.trim();
+      if (!reply) {
+        throw new AiServiceError('AI_BAD_RESPONSE', 'The tutor returned an empty reply. Please try again.', 502);
+      }
+      return { reply };
     } catch (err) {
       throw mapSdkError(err);
     }

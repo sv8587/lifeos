@@ -15,13 +15,17 @@ import {
   Heart,
   Languages,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   Moon,
+  Plus,
+  Search,
   Settings,
   Sparkles,
   Sun,
   Timer,
+  Unlock,
   X,
 } from 'lucide-react';
 import {
@@ -33,9 +37,14 @@ import {
   SyncConflictBanner,
   ToastHost,
 } from './components/ShellComponents';
+import { CommandPalette } from './components/CommandPalette';
+import { PrivacyUnlockModal } from './components/PrivacyLockGate';
+import { ReminderEngine, runReminderEvaluationNow } from './components/ReminderEngine';
 import { auth, authFetch, logOut } from './lib/firebase';
+import { maskNotificationForDisplay } from './lib/reminderMath';
+import { sendLocalNotification } from './lib/pwa';
 import { useAppStore } from './store/useAppStore';
-import type { NavSection } from './types';
+import type { AppNotification, NavSection } from './types';
 import { AcademicsView } from './views/AcademicsView';
 import { AiPlannerView } from './views/AiPlannerView';
 import { AnalyticsView } from './views/AnalyticsView';
@@ -75,6 +84,7 @@ export default function App() {
 
   const activeNav = useAppStore((s) => s.activeNav);
   const setActiveNav = useAppStore((s) => s.setActiveNav);
+  const openHealthTab = useAppStore((s) => s.openHealthTab);
   const mobileDrawerOpen = useAppStore((s) => s.mobileDrawerOpen);
   const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);
   const openFocusTimer = useAppStore((s) => s.openFocusTimer);
@@ -83,6 +93,15 @@ export default function App() {
   const profile = useAppStore((s) => s.profile);
   const preferences = useAppStore((s) => s.preferences);
   const notifications = useAppStore((s) => s.notifications);
+  const notificationPreferences = useAppStore((s) => s.notificationPreferences);
+  const setNotifications = useAppStore((s) => s.setNotifications);
+  const openCommandPalette = useAppStore((s) => s.openCommandPalette);
+  const privacyLockEnabled = useAppStore((s) => s.privacyLockEnabled);
+  const sensitiveUnlocked = useAppStore((s) => s.sensitiveUnlocked);
+  const privacyMaskNotifications = useAppStore((s) => s.privacyMaskNotifications);
+  const openUnlockModal = useAppStore((s) => s.openUnlockModal);
+  const lockSensitive = useAppStore((s) => s.lockSensitive);
+  const pushToast = useAppStore((s) => s.pushToast);
   const hydrate = useAppStore((s) => s.hydrate);
   const flushSyncQueue = useAppStore((s) => s.flushSyncQueue);
   const updatePreferences = useAppStore((s) => s.updatePreferences);
@@ -176,12 +195,83 @@ export default function App() {
   const productName = profile?.productName || 'LifeOS';
   const logoGlyph = profile?.logoGlyph || 'L';
 
+  const sensitiveLocked = privacyLockEnabled && !sensitiveUnlocked;
+  const shouldMaskNotifs = sensitiveLocked && privacyMaskNotifications;
+
   const markNotificationRead = async (id: string) => {
-    await authFetch(`/api/notifications/${id}`, {
+    const res = await authFetch(`/api/notifications/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ read: true }),
     });
-    hydrate();
+    if (res.ok) {
+      setNotifications(notifications.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    const res = await authFetch('/api/notifications/mark-all-read', { method: 'POST' });
+    if (res.ok) {
+      setNotifications(notifications.map((n) => ({ ...n, read: true })));
+      pushToast('All notifications marked read.', 'success');
+    }
+  };
+
+  const snoozeNotification = async (id: string) => {
+    const mins = notificationPreferences?.snoozeMinutes ?? 15;
+    const res = await authFetch(`/api/notifications/${id}/snooze`, {
+      method: 'POST',
+      body: JSON.stringify({ minutes: mins }),
+    });
+    if (res.ok) {
+      setNotifications(notifications.filter((n) => n.id !== id));
+      pushToast(`Snoozed for ${mins} minutes.`, 'info');
+    }
+  };
+
+  const dismissNotification = async (id: string) => {
+    const res = await authFetch(`/api/notifications/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      setNotifications(notifications.filter((n) => n.id !== id));
+    }
+  };
+
+  const sendTestNotification = async () => {
+    const res = await authFetch('/api/notifications/test', { method: 'POST' });
+    if (!res.ok) {
+      pushToast('Could not send test reminder.', 'error');
+      return;
+    }
+    const data = (await res.json()) as { notification: AppNotification };
+    if (data.notification) {
+      setNotifications([data.notification, ...notifications]);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        sendLocalNotification(data.notification.title, data.notification.body, data.notification.id);
+      }
+      pushToast('Test reminder delivered.', 'success');
+    }
+  };
+
+  const handleOpenNotification = (n: AppNotification) => {
+    void markNotificationRead(n.id);
+    setNotifOpen(false);
+    const cat = (n.category || '').toLowerCase();
+    if (cat.startsWith('cycle')) {
+      openHealthTab('cycle');
+      if (sensitiveLocked) openUnlockModal();
+    } else if (cat.includes('journal')) {
+      setActiveNav('journal');
+      if (sensitiveLocked) openUnlockModal();
+    } else if (cat === 'class') {
+      setActiveNav('calendar');
+    } else if (cat === 'habit') {
+      setActiveNav('habits');
+    } else if (cat === 'reminder' || cat === 'task') {
+      setActiveNav('tasks');
+    } else if (cat === 'wellness') {
+      setActiveNav('dashboard');
+    } else {
+      setActiveNav('health');
+    }
   };
 
   const renderView = () => {
@@ -302,17 +392,56 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:block">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => openCommandPalette('search')}
+              aria-label="Quick switch and search"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 sm:px-2.5 py-1.5 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap shrink-0"
+            >
+              <Search className="h-3.5 w-3.5 text-stone-400" />
+              <span className="hidden lg:inline">Jump...</span>
+              <span className="hidden lg:inline text-[10px] font-mono-num text-stone-400 border border-stone-200 dark:border-stone-700 rounded px-1">
+                ⌘K
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openCommandPalette('capture')}
+              aria-label="Quick log"
+              className="inline-flex items-center gap-1 rounded-lg bg-brand px-2 sm:px-2.5 py-1.5 text-xs font-medium text-white hover:opacity-95 whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Log</span>
+            </button>
+            {privacyLockEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (sensitiveUnlocked) {
+                    lockSensitive();
+                    pushToast('Private modules locked.', 'info');
+                  } else {
+                    openUnlockModal();
+                  }
+                }}
+                aria-label={sensitiveUnlocked ? 'Lock private modules' : 'Unlock private modules'}
+                title={sensitiveUnlocked ? 'Lock private modules' : 'Unlock private modules'}
+                className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-1.5 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800"
+              >
+                {sensitiveUnlocked ? <Unlock className="h-4 w-4 text-brand" /> : <Lock className="h-4 w-4 text-stone-500" />}
+              </button>
+            )}
+            <div className="hidden xl:block">
               <PWAInstallButton compact />
             </div>
             <button
               type="button"
               onClick={() => openFocusTimer(null)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap shrink-0"
             >
               <Timer className="h-3.5 w-3.5 text-brand" />
-              <span className="hidden sm:inline">Focus</span>
+              <span className="hidden md:inline">Focus</span>
             </button>
 
             <div className="relative">
@@ -330,41 +459,94 @@ export default function App() {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-lg p-3 z-50 space-y-2">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">Notifications</span>
-                    <button type="button" onClick={() => setNotifOpen(false)} className="text-stone-400 hover:text-stone-700">
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-lg p-3 z-50 space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                      Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void runReminderEvaluationNow({ silent: false })}
+                        className="text-[11px] text-stone-500 hover:text-brand whitespace-nowrap"
+                      >
+                        Check now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void sendTestNotification()}
+                        className="text-[11px] text-stone-500 hover:text-brand whitespace-nowrap"
+                      >
+                        Test
+                      </button>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void markAllNotificationsRead()}
+                          className="text-[11px] text-brand hover:underline whitespace-nowrap"
+                        >
+                          Read all
+                        </button>
+                      )}
+                      <button type="button" onClick={() => setNotifOpen(false)} className="text-stone-400 hover:text-stone-700">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   {notifications.length === 0 ? (
-                    <p className="text-xs text-stone-500 px-1 py-4 text-center">All caught up.</p>
+                    <p className="text-xs text-stone-500 px-1 py-6 text-center">All caught up.</p>
                   ) : (
-                    <div className="max-h-72 overflow-y-auto space-y-1.5">
-                      {notifications.slice(0, 10).map((n) => (
-                        <div
-                          key={n.id}
-                          className={`rounded-lg p-2.5 text-xs ${
-                            n.read
-                              ? 'bg-stone-50 dark:bg-stone-950/60 text-stone-500'
-                              : 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-100'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="font-medium">{n.title}</p>
-                            {!n.read && (
+                    <div className="max-h-80 overflow-y-auto space-y-1.5">
+                      {notifications.slice(0, 15).map((raw) => {
+                        const n = maskNotificationForDisplay(raw, shouldMaskNotifs);
+                        return (
+                          <div
+                            key={n.id}
+                            className={`rounded-lg p-2.5 text-xs space-y-1.5 ${
+                              n.read
+                                ? 'bg-stone-50 dark:bg-stone-950/60 text-stone-500'
+                                : 'bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-100'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleOpenNotification(raw)}
+                              className="w-full text-left"
+                            >
+                              <p className="font-medium flex items-center gap-1.5">
+                                {n.isMasked && <Lock className="h-3 w-3 text-stone-400 shrink-0" />}
+                                <span className="truncate">{n.title}</span>
+                              </p>
+                              {n.body && <p className="mt-0.5 text-stone-600 dark:text-stone-400 line-clamp-2">{n.body}</p>}
+                            </button>
+                            <div className="flex items-center justify-end gap-2.5 text-[10px]">
+                              {!n.read && (
+                                <button
+                                  type="button"
+                                  onClick={() => void markNotificationRead(n.id)}
+                                  className="text-brand hover:underline"
+                                >
+                                  Mark read
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => markNotificationRead(n.id)}
-                                className="text-[11px] text-brand whitespace-nowrap shrink-0"
+                                onClick={() => void snoozeNotification(n.id)}
+                                className="text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
                               >
-                                Mark read
+                                Snooze {notificationPreferences?.snoozeMinutes ?? 15}m
                               </button>
-                            )}
+                              <button
+                                type="button"
+                                onClick={() => void dismissNotification(n.id)}
+                                className="text-stone-400 hover:text-red-600"
+                              >
+                                Dismiss
+                              </button>
+                            </div>
                           </div>
-                          {n.body && <p className="mt-0.5 text-stone-600 dark:text-stone-400">{n.body}</p>}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -469,6 +651,9 @@ export default function App() {
         </div>
       )}
 
+      <ReminderEngine />
+      <CommandPalette />
+      <PrivacyUnlockModal />
       <FocusTimerModal />
       <OfflineBanner />
       <ToastHost />

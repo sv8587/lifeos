@@ -9,6 +9,10 @@ import {
   assignments,
   attendanceRecords,
   calendarEvents,
+  cycleDailyLogs,
+  cyclePeriods,
+  cycleSettings,
+  dailyCheckIns,
   dsaProblems,
   examinations,
   fitnessLogs,
@@ -16,6 +20,8 @@ import {
   freelanceClients,
   freelancePayments,
   freelanceProposals,
+  githubRepositories,
+  githubRepositoryActivity,
   goalMilestones,
   goals,
   habitCompletions,
@@ -25,6 +31,7 @@ import {
   jobApplications,
   journalEntries,
   kathakSessions,
+  languageActivityLogs,
   languagePractice,
   languageTracks,
   learningResources,
@@ -32,6 +39,8 @@ import {
   mealLogs,
   notificationPreferences,
   notifications,
+  nutritionalTargets,
+  practiceSessions,
   profiles,
   projectMilestones,
   projects,
@@ -53,10 +62,12 @@ import {
   yogaLogs,
 } from '../db/schema.ts';
 import { ensureUserSeeded } from '../db/seedUser.ts';
+import { addDaysIso, calculateCycleInsights, CYCLE_DISCLAIMER, isValidIsoDate } from '../lib/cycleMath.ts';
 import { requireAuth, type AuthRequest } from '../middleware/auth.ts';
 import { awardXp, evaluateAchievements } from './achievements.ts';
 import {
   calendarEventCreateSchema,
+  dailyCheckInSchema,
   goalCreateSchema,
   preferencesUpdateSchema,
   profileUpdateSchema,
@@ -888,10 +899,23 @@ router.get('/export', async (req: AuthRequest, res) => {
       data['journalEntries'] = await db.select().from(journalEntries).where(eq(journalEntries.userId, uid));
       data['weeklyReviews'] = await db.select().from(weeklyReviews).where(eq(weeklyReviews.userId, uid));
     }
+    if (scope === 'all' || scope === 'cycle') {
+      const [cs, cp, cdl] = await Promise.all([
+        db.select().from(cycleSettings).where(eq(cycleSettings.userId, uid)),
+        db.select().from(cyclePeriods).where(eq(cyclePeriods.userId, uid)).orderBy(asc(cyclePeriods.startDate)),
+        db.select().from(cycleDailyLogs).where(eq(cycleDailyLogs.userId, uid)).orderBy(asc(cycleDailyLogs.date)),
+      ]);
+      data['cycleSettings'] = cs[0] ?? null;
+      data['cyclePeriods'] = cp;
+      data['cycleDailyLogs'] = cdl;
+      if (scope === 'cycle') {
+        data['disclaimer'] = CYCLE_DISCLAIMER;
+      }
+    }
     if (scope === 'all') {
       const [
         p, pr, sem, sub, asg, exm, att, st, sk, sm, lr, dsa, proj, pm, jobs, fc, fp, fpay, ven,
-        rt, ri, wl, fl, sl, skl, hl, yl, lt, voc, lp, ks, fs, ach,
+        rt, ri, wl, fl, sl, skl, hl, yl, lt, voc, lp, ks, fs, ach, dci,
       ] = await Promise.all([
         db.select().from(profiles).where(eq(profiles.uid, uid)),
         db.select().from(userPreferences).where(eq(userPreferences.userId, uid)),
@@ -926,6 +950,7 @@ router.get('/export', async (req: AuthRequest, res) => {
         db.select().from(kathakSessions).where(eq(kathakSessions.userId, uid)),
         db.select().from(focusSessions).where(eq(focusSessions.userId, uid)),
         db.select().from(achievements).where(eq(achievements.userId, uid)),
+        db.select().from(dailyCheckIns).where(eq(dailyCheckIns.userId, uid)),
       ]);
       Object.assign(data, {
         profile: p[0], preferences: pr[0], academicSemesters: sem, academicSubjects: sub,
@@ -935,14 +960,443 @@ router.get('/export', async (req: AuthRequest, res) => {
         freelancePayments: fpay, ventures: ven, routines: rt, routineItems: ri, weightLogs: wl,
         fitnessLogs: fl, sleepLogs: sl, skincareLogs: skl, haircareLogs: hl, yogaLogs: yl,
         languageTracks: lt, vocabulary: voc, languagePractice: lp, kathakSessions: ks,
-        focusSessions: fs, achievements: ach,
+        focusSessions: fs, achievements: ach, dailyCheckIns: dci,
       });
     }
 
     res.setHeader('Content-Disposition', `attachment; filename="lifeos-export-${scope}.json"`);
+    res.setHeader('Cache-Control', 'no-store');
     res.json(data);
   } catch (err) {
     handleDbError(res, 'Failed to export data', err);
+  }
+});
+
+// Daily check-in (DB-backed intention, mood, energy)
+router.get('/daily-checkin', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const date = isValidIsoDate(req.query['date']) ? req.query['date'] : new Date().toISOString().slice(0, 10);
+    const [row] = await db
+      .select()
+      .from(dailyCheckIns)
+      .where(and(eq(dailyCheckIns.userId, uid), eq(dailyCheckIns.date, date)))
+      .limit(1);
+    res.json({ checkIn: row ?? null, date });
+  } catch (err) {
+    handleDbError(res, 'Failed to load daily check-in', err);
+  }
+});
+
+router.put('/daily-checkin', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = dailyCheckInSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid daily check-in data.' });
+      return;
+    }
+    const date = parsed.data.date && isValidIsoDate(parsed.data.date)
+      ? parsed.data.date
+      : new Date().toISOString().slice(0, 10);
+    const [saved] = await db
+      .insert(dailyCheckIns)
+      .values({
+        id: genId('dci'),
+        userId: uid,
+        date,
+        intention: parsed.data.intention,
+        mood: parsed.data.mood,
+        energyLevel: parsed.data.energyLevel ?? null,
+        notes: parsed.data.notes,
+      })
+      .onConflictDoUpdate({
+        target: [dailyCheckIns.userId, dailyCheckIns.date],
+        set: {
+          intention: parsed.data.intention,
+          mood: parsed.data.mood,
+          energyLevel: parsed.data.energyLevel ?? null,
+          notes: parsed.data.notes,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    res.json({ checkIn: saved });
+  } catch (err) {
+    handleDbError(res, 'Failed to save daily check-in', err);
+  }
+});
+
+// Aggregated real dashboard summary (cross-module, zero mocks)
+router.get('/dashboard/summary', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const today = isValidIsoDate(req.query['date']) ? req.query['date'] : new Date().toISOString().slice(0, 10);
+    const weekAgo = addDaysIso(today, -6);
+    const cycleLookback = addDaysIso(today, -400);
+
+    const [
+      checkInRows,
+      assignmentRows,
+      examRows,
+      practiceRows,
+      dsaRows,
+      trackRows,
+      ghRepoRows,
+      ghActRows,
+      langRows,
+      langActRows,
+      mealRows,
+      waterRows,
+      nutTargetRows,
+      milestoneRows,
+      cSettingsRows,
+      cPeriodRows,
+      cLogRows,
+    ] = await Promise.all([
+      db.select().from(dailyCheckIns).where(and(eq(dailyCheckIns.userId, uid), eq(dailyCheckIns.date, today))).limit(1),
+      db.select().from(assignments).where(eq(assignments.userId, uid)),
+      db.select().from(examinations).where(eq(examinations.userId, uid)),
+      db.select().from(practiceSessions).where(eq(practiceSessions.userId, uid)).orderBy(desc(practiceSessions.date)).limit(50),
+      db.select().from(dsaProblems).where(eq(dsaProblems.userId, uid)),
+      db.select().from(skillTracks).where(eq(skillTracks.userId, uid)),
+      db.select().from(githubRepositories).where(and(eq(githubRepositories.userId, uid), eq(githubRepositories.isTracked, true))),
+      db.select().from(githubRepositoryActivity).where(eq(githubRepositoryActivity.userId, uid)).orderBy(desc(githubRepositoryActivity.occurredAt)).limit(5),
+      db.select().from(languageTracks).where(eq(languageTracks.userId, uid)),
+      db.select().from(languageActivityLogs).where(eq(languageActivityLogs.userId, uid)).orderBy(desc(languageActivityLogs.date)).limit(40),
+      db.select().from(mealLogs).where(and(eq(mealLogs.userId, uid), eq(mealLogs.date, today))),
+      db.select().from(hydrationLogs).where(and(eq(hydrationLogs.userId, uid), eq(hydrationLogs.date, today))),
+      db
+        .select()
+        .from(nutritionalTargets)
+        .where(and(eq(nutritionalTargets.userId, uid), eq(nutritionalTargets.isActive, true)))
+        .orderBy(desc(nutritionalTargets.createdAt))
+        .limit(1),
+      db.select().from(goalMilestones).where(eq(goalMilestones.userId, uid)),
+      db.select().from(cycleSettings).where(eq(cycleSettings.userId, uid)).limit(1),
+      db.select().from(cyclePeriods).where(eq(cyclePeriods.userId, uid)).orderBy(asc(cyclePeriods.startDate)),
+      db.select().from(cycleDailyLogs).where(eq(cycleDailyLogs.userId, uid)).orderBy(asc(cycleDailyLogs.date)),
+    ]);
+
+    const cSettings = cSettingsRows[0] ?? null;
+    const recentCycleLogs = cLogRows.filter((l) => l.date >= cycleLookback);
+    const recentPeriods = cPeriodRows.filter((p) => p.startDate >= cycleLookback);
+    const insights = calculateCycleInsights({
+      today,
+      settings: cSettings,
+      periods: recentPeriods,
+      dailyLogs: recentCycleLogs,
+    });
+    const todayCycleLog = recentCycleLogs.find((l) => l.date === today) ?? null;
+
+    const pendingAssignments = assignmentRows.filter((a) => a.status !== 'completed' && a.status !== 'submitted');
+    const dueSoonAssignments = pendingAssignments
+      .filter((a) => a.dueDate && a.dueDate <= addDaysIso(today, 14))
+      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+    const upcomingExams = examRows
+      .filter((e) => e.examDate && e.examDate >= today)
+      .sort((a, b) => (a.examDate || '').localeCompare(b.examDate || ''));
+
+    const weeklyPractice = practiceRows.filter((p) => p.date >= weekAgo && p.date <= today);
+    const weeklyPracticeMinutes = weeklyPractice.reduce((a, p) => a + (p.durationMinutes || 0), 0);
+    const dsaSolved = dsaRows.filter((d) => d.status === 'solved').length;
+
+    const avgSkillProgress =
+      trackRows.length > 0
+        ? Math.round(trackRows.reduce((a, t) => a + (t.progressPercent || 0), 0) / trackRows.length)
+        : 0;
+
+    const nutTarget = nutTargetRows[0] ?? null;
+    const consumedCalories = Math.round(mealRows.reduce((a, m) => a + Number(m.totalCaloriesKcal || 0), 0));
+    const consumedProteinG = +mealRows.reduce((a, m) => a + Number(m.totalProteinG || 0), 0).toFixed(1);
+    const waterMl = waterRows.reduce((a, w) => a + (w.amountMl || 0), 0);
+
+    const languageSummary = langRows.map((lt) => {
+      const weeklyMins = langActRows
+        .filter((l) => l.language.toLowerCase() === lt.language.toLowerCase() && l.date >= weekAgo && l.date <= today)
+        .reduce((a, l) => a + (l.durationMinutes || 0), 0);
+      return {
+        id: lt.id,
+        language: lt.language,
+        level: lt.currentLevel,
+        weeklyMinutes: weeklyMins,
+        targetMinutesPerWeek: (lt.dailyGoalMinutes || 20) * 7,
+      };
+    });
+
+    res.json({
+      date: today,
+      dailyCheckIn: checkInRows[0] ?? null,
+      academics: {
+        pendingAssignmentsCount: pendingAssignments.length,
+        dueSoonAssignments: dueSoonAssignments.slice(0, 4).map((a) => ({
+          id: a.id,
+          title: a.title,
+          dueDate: a.dueDate,
+          status: a.status,
+        })),
+        upcomingExams: upcomingExams.slice(0, 3).map((e) => ({
+          id: e.id,
+          title: e.title,
+          examDate: e.examDate,
+        })),
+      },
+      career: {
+        weeklyPracticeMinutes,
+        weeklySessionsCount: weeklyPractice.length,
+        dsaTotal: dsaRows.length,
+        dsaSolved,
+        skillTracksCount: trackRows.length,
+        averageSkillProgress: avgSkillProgress,
+      },
+      github: {
+        trackedReposCount: ghRepoRows.length,
+        openIssuesCount: ghRepoRows.reduce((a, r) => a + (r.openIssuesCount || 0), 0),
+        openPrsCount: ghRepoRows.reduce((a, r) => a + (r.openPrsCount || 0), 0),
+        recentActivity: ghActRows.slice(0, 3).map((a) => ({
+          id: a.id,
+          eventType: a.eventType,
+          title: a.title,
+          occurredAt: a.occurredAt.toISOString(),
+        })),
+      },
+      languages: languageSummary,
+      nutrition: {
+        mealsLoggedToday: mealRows.length,
+        consumedCalories,
+        consumedProteinG,
+        waterMl,
+        caloriesTarget: nutTarget?.caloriesKcal ?? null,
+        proteinTargetG: nutTarget?.proteinG ? Number(nutTarget.proteinG) : null,
+        waterTargetMl: nutTarget?.waterMl ?? null,
+      },
+      milestones: {
+        total: milestoneRows.length,
+        completed: milestoneRows.filter((m) => m.completed).length,
+        upcoming: milestoneRows
+          .filter((m) => !m.completed)
+          .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+          .slice(0, 4)
+          .map((m) => ({ id: m.id, goalId: m.goalId, title: m.title, dueDate: m.dueDate })),
+      },
+      cycle: {
+        showDashboardWidget: cSettings?.showDashboardWidget ?? true,
+        onboardingCompleted: cSettings?.onboardingCompleted ?? false,
+        currentCycleDay: insights.currentCycleDay,
+        periodStatus: insights.periodStatus,
+        predictedNextPeriodStart: insights.predictedNextPeriodStart,
+        daysUntilNextPeriod: insights.daysUntilNextPeriod,
+        predictionConfidence: insights.predictionConfidence,
+        predictionNote: insights.predictionNote,
+        averageCycleLengthDays: insights.averageCycleLengthDays,
+        recordedCyclesCount: insights.recordedCyclesCount,
+        todayLogged: Boolean(todayCycleLog),
+        todayFlow: todayCycleLog?.bleedingFlow ?? null,
+        todayEnergy: todayCycleLog?.energyLevel ?? null,
+        todayMood: todayCycleLog?.mood ?? null,
+        disclaimer: CYCLE_DISCLAIMER,
+      },
+    });
+  } catch (err) {
+    handleDbError(res, 'Failed to load dashboard summary', err);
+  }
+});
+
+// Expanded Analytics Overview (real time-ranged series across modules)
+router.get('/analytics/overview', async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user!.uid;
+    const today = isValidIsoDate(req.query['date']) ? req.query['date'] : new Date().toISOString().slice(0, 10);
+    const range = ['7d', '30d', '3m', '12m'].includes(String(req.query['range']))
+      ? String(req.query['range'])
+      : '30d';
+    const days = range === '7d' ? 7 : range === '3m' ? 90 : range === '12m' ? 365 : 30;
+    const startDate = addDaysIso(today, -(days - 1));
+
+    const [
+      taskRows,
+      focusRows,
+      habitRows,
+      habitCompRows,
+      assignmentRows,
+      trackRows,
+      dsaRows,
+      practiceRows,
+      projectRows,
+      sleepRows,
+      weightRows,
+      mealRows,
+      waterRows,
+      checkInRows,
+      journalRows,
+    ] = await Promise.all([
+      db.select().from(tasks).where(eq(tasks.userId, uid)),
+      db.select().from(focusSessions).where(eq(focusSessions.userId, uid)),
+      db.select().from(habits).where(eq(habits.userId, uid)),
+      db.select().from(habitCompletions).where(eq(habitCompletions.userId, uid)),
+      db.select().from(assignments).where(eq(assignments.userId, uid)),
+      db.select().from(skillTracks).where(eq(skillTracks.userId, uid)),
+      db.select().from(dsaProblems).where(eq(dsaProblems.userId, uid)),
+      db.select().from(practiceSessions).where(eq(practiceSessions.userId, uid)),
+      db.select().from(projects).where(eq(projects.userId, uid)),
+      db.select().from(sleepLogs).where(eq(sleepLogs.userId, uid)),
+      db.select().from(weightLogs).where(eq(weightLogs.userId, uid)),
+      db.select().from(mealLogs).where(eq(mealLogs.userId, uid)),
+      db.select().from(hydrationLogs).where(eq(hydrationLogs.userId, uid)),
+      db.select().from(dailyCheckIns).where(eq(dailyCheckIns.userId, uid)),
+      db.select().from(journalEntries).where(eq(journalEntries.userId, uid)),
+    ]);
+
+    const inRange = (d?: string | null) => Boolean(d && d >= startDate && d <= today);
+    const activeHabits = habitRows.filter((h) => h.isActive);
+
+    const rangeFocus = focusRows.filter((f) => inRange(f.date));
+    const rangeHabitComps = habitCompRows.filter((c) => inRange(c.date) && c.mode !== 'skipped');
+    const rangeSleep = sleepRows.filter((s) => inRange(s.date)).sort((a, b) => a.date.localeCompare(b.date));
+    const rangeWeight = weightRows.filter((w) => inRange(w.date)).sort((a, b) => a.date.localeCompare(b.date));
+    const rangeMeals = mealRows.filter((m) => inRange(m.date));
+    const rangeWaters = waterRows.filter((w) => inRange(w.date));
+    const rangePractice = practiceRows.filter((p) => inRange(p.date));
+    const rangeCheckIns = checkInRows.filter((c) => inRange(c.date)).sort((a, b) => a.date.localeCompare(b.date));
+    const rangeJournals = journalRows.filter((j) => inRange(j.date));
+
+    const completedTasksInRange = taskRows.filter((t) => {
+      if (t.status !== 'completed') return false;
+      const doneDate = t.completedAt ? new Date(t.completedAt).toISOString().slice(0, 10) : t.updatedAt ? new Date(t.updatedAt).toISOString().slice(0, 10) : null;
+      return inRange(doneDate);
+    }).length;
+
+    const totalTasksCompleted = taskRows.filter((t) => t.status === 'completed').length;
+    const focusMinutesTotal = rangeFocus.reduce((a, f) => a + (f.durationMinutes || 0), 0);
+
+    // Build daily focus & habit bucket series (bucket by week for 3m/12m so charts stay legible)
+    const dailyNutritionMap = new Map<string, { calories: number; proteinG: number; waterMl: number }>();
+    for (const m of rangeMeals) {
+      const cur = dailyNutritionMap.get(m.date) ?? { calories: 0, proteinG: 0, waterMl: 0 };
+      cur.calories += Number(m.totalCaloriesKcal || 0);
+      cur.proteinG += Number(m.totalProteinG || 0);
+      dailyNutritionMap.set(m.date, cur);
+    }
+    for (const w of rangeWaters) {
+      const cur = dailyNutritionMap.get(w.date) ?? { calories: 0, proteinG: 0, waterMl: 0 };
+      cur.waterMl += w.amountMl || 0;
+      dailyNutritionMap.set(w.date, cur);
+    }
+    const nutritionSeries = Array.from(dailyNutritionMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, val]) => ({
+        date,
+        label: date.slice(5),
+        calories: Math.round(val.calories),
+        proteinG: +val.proteinG.toFixed(1),
+        waterMl: val.waterMl,
+      }));
+
+    const focusByDate = new Map<string, number>();
+    for (const f of rangeFocus) focusByDate.set(f.date, (focusByDate.get(f.date) || 0) + f.durationMinutes);
+    const focusSeries =
+      days <= 30
+        ? Array.from({ length: days }, (_, idx) => {
+            const d = addDaysIso(startDate, idx);
+            return { date: d, label: d.slice(5), minutes: focusByDate.get(d) || 0 };
+          })
+        : Array.from(focusByDate.entries())
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([d, minutes]) => ({ date: d, label: d.slice(5), minutes }));
+
+    const moodMap = new Map<string, number>();
+    for (const ci of rangeCheckIns) {
+      if (ci.mood && ci.mood.trim()) moodMap.set(ci.mood.trim(), (moodMap.get(ci.mood.trim()) || 0) + 1);
+    }
+    for (const j of rangeJournals) {
+      if (j.mood && j.mood.trim()) moodMap.set(j.mood.trim(), (moodMap.get(j.mood.trim()) || 0) + 1);
+    }
+
+    const energySeries = rangeCheckIns
+      .filter((c) => typeof c.energyLevel === 'number')
+      .map((c) => ({ date: c.date, label: c.date.slice(5), energy: c.energyLevel! }));
+
+    const habitCounts = activeHabits.map((h) => {
+      const done = rangeHabitComps.filter((c) => c.habitId === h.id).length;
+      const pct = Math.min(100, Math.round((done / days) * 100));
+      return { id: h.id, name: h.title, category: h.category, completedDays: done, consistencyPct: pct };
+    });
+
+    const sleepAvg =
+      rangeSleep.length > 0
+        ? +(rangeSleep.reduce((a, s) => a + Number(s.durationHours || 0), 0) / rangeSleep.length).toFixed(1)
+        : null;
+
+    const avgCalories =
+      nutritionSeries.filter((n) => n.calories > 0).length > 0
+        ? Math.round(
+            nutritionSeries.filter((n) => n.calories > 0).reduce((a, n) => a + n.calories, 0) /
+              nutritionSeries.filter((n) => n.calories > 0).length,
+          )
+        : null;
+
+    res.json({
+      range,
+      startDate,
+      endDate: today,
+      tasks: {
+        total: taskRows.length,
+        completedTotal: totalTasksCompleted,
+        completedInRange: completedTasksInRange,
+        pending: taskRows.filter((t) => ['inbox', 'not_started', 'in_progress', 'deferred'].includes(t.status)).length,
+      },
+      focus: {
+        totalMinutes: focusMinutesTotal,
+        sessionsCount: rangeFocus.length,
+        series: focusSeries,
+      },
+      habits: {
+        activeCount: activeHabits.length,
+        completionsInRange: rangeHabitComps.length,
+        consistencyPct:
+          activeHabits.length > 0
+            ? Math.min(100, Math.round((rangeHabitComps.length / (activeHabits.length * days)) * 100))
+            : 0,
+        perHabit: habitCounts,
+      },
+      academics: {
+        assignmentsTotal: assignmentRows.length,
+        assignmentsCompleted: assignmentRows.filter((a) => a.status === 'completed' || a.status === 'submitted').length,
+      },
+      career: {
+        practiceMinutesInRange: rangePractice.reduce((a, p) => a + (p.durationMinutes || 0), 0),
+        practiceSessionsInRange: rangePractice.length,
+        dsaTotal: dsaRows.length,
+        dsaSolved: dsaRows.filter((d) => d.status === 'solved').length,
+        tracks: trackRows.map((t) => ({ id: t.id, name: t.name, progressPercent: t.progressPercent })),
+      },
+      projects: {
+        total: projectRows.length,
+        completed: projectRows.filter((p) => p.status === 'completed').length,
+        active: projectRows.filter((p) => p.status === 'active' || p.status === 'in_progress').length,
+        avgProgress:
+          projectRows.length > 0
+            ? Math.round(projectRows.reduce((a, p) => a + (p.progressPercent || 0), 0) / projectRows.length)
+            : 0,
+      },
+      health: {
+        sleepAvgHours: sleepAvg,
+        sleepSeries: rangeSleep.map((s) => ({ date: s.date, label: s.date.slice(5), hours: Number(s.durationHours) })),
+        weightSeries: rangeWeight.map((w) => ({ date: w.date, label: w.date.slice(5), weightKg: Number(w.weightKg) })),
+        avgCalories,
+        nutritionSeries,
+      },
+      moodAndEnergy: {
+        moodFrequency: Array.from(moodMap.entries())
+          .map(([mood, count]) => ({ mood, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 8),
+        energySeries,
+      },
+      note: 'All metrics reflect only your recorded LifeOS data. Cross-module comparisons are observational and do not imply causation.',
+    });
+  } catch (err) {
+    handleDbError(res, 'Failed to load analytics overview', err);
   }
 });
 

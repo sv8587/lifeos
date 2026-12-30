@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowRight, Trash2 } from 'lucide-react';
 import { NutritionDashboard } from '../components/nutrition/NutritionDashboard';
+import { CycleTracker } from '../components/cycle/CycleTracker';
+import { PrivacyLockCard } from '../components/PrivacyLockGate';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 
@@ -42,11 +44,20 @@ interface NutritionSummary {
   } | null;
 }
 
-type HealthTab = 'overview' | 'nutrition' | 'weight' | 'sleep' | 'activity';
+interface CycleSummaryLite {
+  currentCycleDay: number | null;
+  periodStatus: 'period_logged' | 'predicted_period' | 'no_prediction';
+  predictedNextPeriodStart: string | null;
+  daysUntilNextPeriod: number | null;
+  predictionNote: string;
+}
+
+type HealthTab = 'overview' | 'nutrition' | 'cycle' | 'weight' | 'sleep' | 'activity';
 
 const HEALTH_TABS: Array<{ key: HealthTab; label: string }> = [
   { key: 'overview', label: 'Overview' },
   { key: 'nutrition', label: 'Nutrition & Meals' },
+  { key: 'cycle', label: 'Cycle & Period' },
   { key: 'weight', label: 'Weight' },
   { key: 'sleep', label: 'Sleep' },
   { key: 'activity', label: 'Activity & Workouts' },
@@ -56,12 +67,18 @@ export const HealthView: React.FC = () => {
   const preferences = useAppStore((s) => s.preferences);
   const hydrate = useAppStore((s) => s.hydrate);
   const pushToast = useAppStore((s) => s.pushToast);
+  const healthInitialTab = useAppStore((s) => s.healthInitialTab);
+  const setHealthInitialTab = useAppStore((s) => s.setHealthInitialTab);
+  const privacyLockEnabled = useAppStore((s) => s.privacyLockEnabled);
+  const sensitiveUnlocked = useAppStore((s) => s.sensitiveUnlocked);
+  const sensitiveLocked = privacyLockEnabled && !sensitiveUnlocked;
 
-  const [tab, setTab] = useState<HealthTab>('overview');
+  const [tab, setTab] = useState<HealthTab>(healthInitialTab || 'overview');
   const [weightLogs, setWeightLogs] = useState<WeightRow[]>([]);
   const [fitnessLogs, setFitnessLogs] = useState<FitnessRow[]>([]);
   const [sleepLogs, setSleepLogs] = useState<SleepRow[]>([]);
   const [nutSummary, setNutSummary] = useState<NutritionSummary | null>(null);
+  const [cycleSummary, setCycleSummary] = useState<CycleSummaryLite | null>(null);
 
   const [wVal, setWVal] = useState('');
   const [wTarget, setWTarget] = useState('');
@@ -93,10 +110,29 @@ export const HealthView: React.FC = () => {
     setNutSummary(data);
   }, []);
 
+  const loadCycleSummary = useCallback(async () => {
+    if (sensitiveLocked) {
+      setCycleSummary(null);
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const res = await authFetch(`/api/cycle/summary?date=${today}`);
+    if (!res.ok) return;
+    setCycleSummary(await res.json());
+  }, [sensitiveLocked]);
+
+  useEffect(() => {
+    if (healthInitialTab) {
+      setTab(healthInitialTab);
+      setHealthInitialTab(null);
+    }
+  }, [healthInitialTab, setHealthInitialTab]);
+
   useEffect(() => {
     loadHealth();
     loadNutritionSummary();
-  }, [loadHealth, loadNutritionSummary]);
+    loadCycleSummary();
+  }, [loadHealth, loadNutritionSummary, loadCycleSummary]);
 
   const weightChart = weightLogs.map((w) => ({ date: w.date.slice(5), kg: Number(w.weightKg) }));
   const sleepChart = sleepLogs.slice(-14).map((s) => ({ date: s.date.slice(5), hours: Number(s.durationHours) }));
@@ -197,7 +233,30 @@ export const HealthView: React.FC = () => {
           </section>
 
           {/* Existing Health Snapshots */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <button
+              type="button"
+              onClick={() => setTab('cycle')}
+              className="text-left surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 hover:border-brand/40 transition-colors space-y-1.5"
+            >
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                {sensitiveLocked ? 'Personal check-in' : 'Cycle & Period'}
+              </p>
+              <p className="text-2xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                {sensitiveLocked
+                  ? 'Locked'
+                  : cycleSummary?.currentCycleDay
+                    ? `Day ${cycleSummary.currentCycleDay}`
+                    : 'Not set'}
+              </p>
+              <p className="text-xs text-stone-500 line-clamp-1">
+                {sensitiveLocked
+                  ? 'Unlock with your PIN to view'
+                  : cycleSummary?.predictedNextPeriodStart
+                    ? `Next est. ${cycleSummary.predictedNextPeriodStart.slice(5)}`
+                    : 'Private tracking · Tap to open'}
+              </p>
+            </button>
             <button
               type="button"
               onClick={() => setTab('weight')}
@@ -247,6 +306,16 @@ export const HealthView: React.FC = () => {
           onDataChanged={loadNutritionSummary}
         />
       )}
+
+      {tab === 'cycle' &&
+        (sensitiveLocked ? (
+          <PrivacyLockCard
+            title="Private cycle tracker"
+            description="Your cycle logs, dates, and symptom notes are hidden until you unlock with your privacy PIN."
+          />
+        ) : (
+          <CycleTracker onDataChanged={loadCycleSummary} />
+        ))}
 
       {tab === 'weight' && (
         <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4">

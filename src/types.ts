@@ -56,6 +56,7 @@ export interface UserPreferences {
   sidebarCollapsed: boolean;
   aiPersonalityMode: 'adaptive' | 'supportive' | 'direct';
   activeCategories: string[];
+  dashboardLayoutMode?: 'compact' | 'expanded';
   dashboardWidgets: DashboardWidgetConfig[];
 }
 

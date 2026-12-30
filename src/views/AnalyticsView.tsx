@@ -44,6 +44,32 @@ export const AnalyticsView: React.FC = () => {
   const [newGoalDate, setNewGoalDate] = useState('');
   const [exporting, setExporting] = useState<string | null>(null);
   const [nutDays, setNutDays] = useState<7 | 14 | 30>(14);
+  const [range, setRange] = useState<'7d' | '30d' | '3m' | '12m'>('30d');
+  const [overview, setOverview] = useState<{
+    tasks: { total: number; completedTotal: number; completedInRange: number; pending: number };
+    focus: { totalMinutes: number; sessionsCount: number; series: Array<{ date: string; label: string; minutes: number }> };
+    habits: { activeCount: number; completionsInRange: number; consistencyPct: number };
+    academics: { assignmentsTotal: number; assignmentsCompleted: number };
+    career: { practiceMinutesInRange: number; practiceSessionsInRange: number; dsaTotal: number; dsaSolved: number };
+    projects: { total: number; completed: number; active: number; avgProgress: number };
+    moodAndEnergy: { moodFrequency: Array<{ mood: string; count: number }>; energySeries: Array<{ date: string; label: string; energy: number }> };
+    note: string;
+  } | null>(null);
+  const [cycleAnalytics, setCycleAnalytics] = useState<{
+    insights: {
+      averageCycleLengthDays: number | null;
+      averagePeriodDurationDays: number | null;
+      cycleLengthVariationDays: number | null;
+      recordedCyclesCount: number;
+      predictionConfidence: string;
+      predictionNote: string;
+    };
+    symptomFrequency: Array<{ symptom: string; count: number }>;
+    moodFrequency: Array<{ mood: string; count: number }>;
+    hasSufficientCrossData: boolean;
+    correlationNote: string;
+    disclaimer: string;
+  } | null>(null);
   const [nutAnalytics, setNutAnalytics] = useState<{
     daily: Array<{
       date: string;
@@ -82,6 +108,24 @@ export const AnalyticsView: React.FC = () => {
       active = false;
     };
   }, [nutDays]);
+
+  useEffect(() => {
+    let active = true;
+    const today = new Date().toISOString().slice(0, 10);
+    Promise.all([
+      authFetch(`/api/analytics/overview?range=${range}&date=${today}`).then((r) => (r.ok ? r.json() : null)),
+      authFetch(`/api/cycle/analytics?range=${range}&date=${today}`).then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([ov, cy]) => {
+        if (!active) return;
+        if (ov) setOverview(ov);
+        if (cy) setCycleAnalytics(cy);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [range]);
 
   const isDark = preferences?.themeMode === 'dark';
   const gridColor = isDark ? '#292524' : '#e7e5e4';
@@ -179,7 +223,7 @@ export const AnalyticsView: React.FC = () => {
     pushToast('Goal added.', 'success');
   };
 
-  const handleExport = async (scope: 'all' | 'tasks' | 'goals' | 'journal') => {
+  const handleExport = async (scope: 'all' | 'tasks' | 'goals' | 'journal' | 'cycle') => {
     setExporting(scope);
     try {
       const res = await authFetch(`/api/export?scope=${scope}`);
@@ -213,7 +257,21 @@ export const AnalyticsView: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {(['all', 'tasks', 'goals', 'journal'] as const).map((scope) => (
+          <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 p-0.5 text-xs bg-white dark:bg-stone-900">
+            {(['7d', '30d', '3m', '12m'] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                className={`rounded-md px-2.5 py-1 font-medium font-mono-num ${
+                  range === r ? 'bg-brand text-white' : 'text-stone-600 dark:text-stone-400'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          {(['all', 'tasks', 'goals', 'journal', 'cycle'] as const).map((scope) => (
             <button
               key={scope}
               type="button"
@@ -479,6 +537,118 @@ export const AnalyticsView: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Expanded Cross-Module, Mood/Energy & Private Cycle Analytics */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="surface-card rounded-xl p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+              Cross-module progress ({range})
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400">
+              {overview?.note || 'Metrics reflect only your recorded LifeOS activity.'}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+              <p className="text-stone-500">Academics</p>
+              <p className="mt-1 text-lg font-semibold font-mono-num">
+                {overview?.academics.assignmentsCompleted ?? 0}/{overview?.academics.assignmentsTotal ?? 0}
+              </p>
+              <p className="text-[11px] text-stone-400">assignments completed</p>
+            </div>
+            <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+              <p className="text-stone-500">Career & DSA</p>
+              <p className="mt-1 text-lg font-semibold font-mono-num">
+                {overview?.career.dsaSolved ?? 0}/{overview?.career.dsaTotal ?? 0}
+              </p>
+              <p className="text-[11px] text-stone-400">{overview?.career.practiceMinutesInRange ?? 0}m practice in {range}</p>
+            </div>
+            <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+              <p className="text-stone-500">Projects</p>
+              <p className="mt-1 text-lg font-semibold font-mono-num">
+                {overview?.projects.avgProgress ?? 0}%
+              </p>
+              <p className="text-[11px] text-stone-400">{overview?.projects.completed ?? 0}/{overview?.projects.total ?? 0} completed</p>
+            </div>
+            <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+              <p className="text-stone-500">Habits ({range})</p>
+              <p className="mt-1 text-lg font-semibold font-mono-num">
+                {overview?.habits.consistencyPct ?? 0}%
+              </p>
+              <p className="text-[11px] text-stone-400">{overview?.habits.completionsInRange ?? 0} check-ins</p>
+            </div>
+          </div>
+          {overview && overview.moodAndEnergy.energySeries.length > 0 ? (
+            <div className="h-44 pt-2">
+              <p className="text-xs font-medium text-stone-600 dark:text-stone-400 mb-1">Daily energy trend (1–5)</p>
+              <ResponsiveContainer width="100%" height="90%">
+                <LineChart data={overview.moodAndEnergy.energySeries}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: tickColor, fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis domain={[1, 5]} tick={{ fill: tickColor, fontSize: 10 }} axisLine={false} tickLine={false} width={24} />
+                  <Tooltip contentStyle={{ backgroundColor: isDark ? '#1c1917' : '#ffffff', borderColor: gridColor, borderRadius: 8, fontSize: 12 }} />
+                  <Line type="monotone" dataKey="energy" name="Energy" stroke={brandColor} strokeWidth={2} dot={{ r: 2 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="text-xs text-stone-500 py-4 text-center">Log energy check-ins on the Dashboard to view mood & energy trends.</p>
+          )}
+        </section>
+
+        <section className="surface-card rounded-xl p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+              Private cycle & symptom trends ({range})
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400">
+              {cycleAnalytics?.correlationNote || 'Informational only — no medical causation implied.'}
+            </p>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 text-xs">
+            <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+              <p className="text-stone-500">Avg cycle</p>
+              <p className="mt-1 text-lg font-semibold font-mono-num">
+                {cycleAnalytics?.insights.averageCycleLengthDays ? `${cycleAnalytics.insights.averageCycleLengthDays}d` : '—'}
+              </p>
+            </div>
+            <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+              <p className="text-stone-500">Avg period</p>
+              <p className="mt-1 text-lg font-semibold font-mono-num">
+                {cycleAnalytics?.insights.averagePeriodDurationDays ? `${cycleAnalytics.insights.averagePeriodDurationDays}d` : '—'}
+              </p>
+            </div>
+            <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
+              <p className="text-stone-500">Variation</p>
+              <p className="mt-1 text-lg font-semibold font-mono-num">
+                {cycleAnalytics?.insights.cycleLengthVariationDays !== null && cycleAnalytics?.insights.cycleLengthVariationDays !== undefined
+                  ? `${cycleAnalytics.insights.cycleLengthVariationDays}d`
+                  : '—'}
+              </p>
+            </div>
+          </div>
+          {!cycleAnalytics?.symptomFrequency?.length ? (
+            <p className="text-xs text-stone-500 py-8 text-center">
+              No symptoms logged in this timeframe. Record entries inside Health & Fitness → Cycle & Period.
+            </p>
+          ) : (
+            <div className="h-44">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={cycleAnalytics.symptomFrequency.slice(0, 6)} layout="vertical">
+                  <XAxis type="number" allowDecimals={false} tick={{ fill: tickColor, fontSize: 10 }} />
+                  <YAxis type="category" dataKey="symptom" width={100} tick={{ fill: tickColor, fontSize: 10 }} />
+                  <Tooltip contentStyle={{ backgroundColor: isDark ? '#1c1917' : '#ffffff', borderColor: gridColor, borderRadius: 8, fontSize: 12 }} />
+                  <Bar dataKey="count" name="Days logged" fill="#e11d48" fillOpacity={0.75} radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          <p className="text-[10px] text-stone-400">
+            {cycleAnalytics?.disclaimer || 'Cycle estimates are informational only, not medical advice, and never for contraception.'}
+          </p>
+        </section>
+      </div>
 
       {/* Career Tracks & Focus Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
