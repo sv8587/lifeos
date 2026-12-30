@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Calendar,
   ChevronLeft,
   ChevronRight,
   Download,
   Droplets,
+  FileText,
   Lock,
+  Pencil,
   Plus,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Trash2,
   TrendingUp,
   X,
@@ -16,6 +20,9 @@ import {
 import {
   Bar,
   BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -25,7 +32,14 @@ import {
 } from 'recharts';
 import { authFetch } from '../../lib/firebase';
 import { useAppStore } from '../../store/useAppStore';
-import { CYCLE_DISCLAIMER } from '../../lib/cycleMath';
+import {
+  CYCLE_DISCLAIMER,
+  getIrregularityLabel,
+  IRREGULARITY_REASON_OPTIONS,
+  RELIABILITY_STATUS_META,
+  type IrregularityReason,
+  type ReliabilityStatus,
+} from '../../lib/cycleMath';
 import { formatDate, formatMonthYear, getTodayIsoIst } from '../../lib/dateTimeFormat';
 import { DateInput } from '../ui/DateTimeInputs';
 
@@ -67,6 +81,8 @@ interface CyclePeriod {
   startDate: string;
   endDate: string | null;
   notes: string;
+  isIrregular?: boolean;
+  irregularityReason?: IrregularityReason;
 }
 
 interface CycleDailyLog {
@@ -96,18 +112,30 @@ interface CycleInsights {
   periodStatus: 'period_logged' | 'predicted_period' | 'no_prediction';
   averageCycleLengthDays: number | null;
   averageCycleLengthSource: 'historical' | 'user_estimate' | 'none';
+  medianCycleLengthDays: number | null;
+  weightedCycleLengthDays: number | null;
   averagePeriodDurationDays: number | null;
   averagePeriodDurationSource: 'historical' | 'user_estimate' | 'none';
   cycleLengthVariationDays: number | null;
+  cycleToCycleVariationDays: number | null;
   minCycleLengthDays: number | null;
   maxCycleLengthDays: number | null;
   recordedCyclesCount: number;
+  validIntervalsCount: number;
+  irregularCyclesCount: number;
+  normalCyclesCount: number;
+  recentCycleTrend: 'longer' | 'shorter' | 'steady' | 'variable' | 'insufficient_data';
+  recentCycleTrendLabel: string;
+  variabilityTrend: 'more_variable' | 'more_consistent' | 'steady' | 'insufficient_data';
   predictedNextPeriodStart: string | null;
   predictedNextPeriodEnd: string | null;
   predictionWindowStart: string | null;
   predictionWindowEnd: string | null;
   predictionConfidence: 'high' | 'medium' | 'low' | 'insufficient_data';
   predictionNote: string;
+  reliabilityStatus: ReliabilityStatus;
+  reliabilityLabel: string;
+  reliabilityExplanation: string;
   daysUntilNextPeriod: number | null;
   ovulationEstimateEnabled: boolean;
   estimatedOvulationDate: string | null;
@@ -118,11 +146,45 @@ interface CycleInsights {
   predictedPeriodDays: string[];
   fertileWindowDays: string[];
   cycleHistory: Array<{
+    id: string | null;
+    startDate: string;
+    endDate: string;
+    hasExplicitEndDate: boolean;
+    durationDays: number;
+    cycleLengthDays: number | null;
+    isGapTooLarge: boolean;
+    notes: string;
+    isIrregular: boolean;
+    irregularityReason: IrregularityReason;
+  }>;
+  cycleChangeOverTime: Array<{
+    date: string;
+    label: string;
+    startDate: string;
+    cycleLengthDays: number;
+    changeDays: number | null;
+    isIrregular: boolean;
+    irregularityReason: IrregularityReason;
+  }>;
+  durationTrend: Array<{
+    date: string;
+    label: string;
     startDate: string;
     endDate: string;
     durationDays: number;
-    cycleLengthDays: number | null;
+    isIrregular: boolean;
   }>;
+  monthlyHistory: Array<{
+    month: string;
+    label: string;
+    periodCount: number;
+    totalBleedingDays: number;
+    irregularCount: number;
+    normalCount: number;
+  }>;
+  irregularitySummary: Array<{ reason: IrregularityReason; label: string; count: number }>;
+  personalizedObservations: string[];
+  concerningSymptomNotice: string | null;
   symptomFrequency: Array<{ symptom: string; count: number }>;
   moodFrequency: Array<{ mood: string; count: number }>;
   averageEnergy: number | null;
@@ -232,16 +294,20 @@ function emptyLog(date: string): CycleDailyLog {
   };
 }
 
-function confidenceBadge(conf: CycleInsights['predictionConfidence']) {
-  switch (conf) {
-    case 'high':
-      return { label: 'High consistency', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' };
-    case 'medium':
-      return { label: 'Moderate consistency', cls: 'bg-brand/15 text-brand border-brand/30' };
-    case 'low':
-      return { label: 'Low-confidence estimate', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30' };
+function reliabilityBadge(status: ReliabilityStatus | undefined) {
+  const safeStatus: ReliabilityStatus = status && RELIABILITY_STATUS_META[status] ? status : 'not_enough_history';
+  const meta = RELIABILITY_STATUS_META[safeStatus];
+  switch (meta.tone) {
+    case 'emerald':
+      return { label: meta.label, cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30' };
+    case 'brand':
+      return { label: meta.label, cls: 'bg-brand/15 text-brand border-brand/30' };
+    case 'amber':
+      return { label: meta.label, cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30' };
+    case 'rose':
+      return { label: meta.label, cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30' };
     default:
-      return { label: 'Insufficient data', cls: 'bg-stone-200/70 dark:bg-stone-800 text-stone-600 dark:text-stone-400 border-stone-300 dark:border-stone-700' };
+      return { label: meta.label, cls: 'bg-stone-200/70 dark:bg-stone-800 text-stone-600 dark:text-stone-400 border-stone-300 dark:border-stone-700' };
   }
 }
 
@@ -271,6 +337,26 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
   const [newPeriodStart, setNewPeriodStart] = useState(() => todayIso());
   const [newPeriodEnd, setNewPeriodEnd] = useState('');
   const [newPeriodNotes, setNewPeriodNotes] = useState('');
+  const [newPeriodIrregularChoice, setNewPeriodIrregularChoice] = useState<Exclude<IrregularityReason, ''>>('normal');
+  const [newPeriodError, setNewPeriodError] = useState('');
+
+  // History filters
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'normal' | 'irregular'>('all');
+  const [historyFrom, setHistoryFrom] = useState('');
+  const [historyTo, setHistoryTo] = useState('');
+
+  // Edit period modal state
+  const [editingPeriod, setEditingPeriod] = useState<CyclePeriod | null>(null);
+  const [editStart, setEditStart] = useState('');
+  const [editEnd, setEditEnd] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editIrregularChoice, setEditIrregularChoice] = useState<Exclude<IrregularityReason, ''>>('normal');
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
+  // Delete confirmation modal state
+  const [deleteTarget, setDeleteTarget] = useState<CyclePeriod | null>(null);
+  const [deletingPeriod, setDeletingPeriod] = useState(false);
 
   // Settings form state
   const [settingsDraft, setSettingsDraft] = useState<CycleSettings | null>(null);
@@ -400,32 +486,113 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
 
   const savePeriod = async (e: React.FormEvent) => {
     e.preventDefault();
+    setNewPeriodError('');
+    if (!newPeriodStart) {
+      setNewPeriodError('Please enter a valid start date.');
+      return;
+    }
+    if (newPeriodEnd && newPeriodEnd < newPeriodStart) {
+      setNewPeriodError('End date cannot be earlier than start date.');
+      return;
+    }
+    const isIrregular = newPeriodIrregularChoice !== 'normal';
     const res = await authFetch('/api/cycle/periods', {
       method: 'POST',
       body: JSON.stringify({
         startDate: newPeriodStart,
         endDate: newPeriodEnd || null,
         notes: newPeriodNotes.trim(),
+        isIrregular,
+        irregularityReason: isIrregular ? newPeriodIrregularChoice : '',
       }),
     });
     if (!res.ok) {
       const b = await res.json().catch(() => ({}));
-      pushToast(b.error || 'Could not save period dates.', 'error');
+      const msg = b.error || 'Could not save period dates.';
+      setNewPeriodError(msg);
+      pushToast(msg, 'error');
       return;
     }
     setNewPeriodEnd('');
     setNewPeriodNotes('');
+    setNewPeriodIrregularChoice('normal');
+    setNewPeriodError('');
     pushToast('Period recorded.', 'success');
     await loadOverview(month);
+    if (subTab === 'insights') await loadAnalytics();
     onDataChanged?.();
   };
 
-  const deletePeriod = async (id: string) => {
-    const res = await authFetch(`/api/cycle/periods/${id}`, { method: 'DELETE' });
-    if (res.ok) {
+  const openEditPeriod = (p: CyclePeriod) => {
+    setEditingPeriod(p);
+    setEditStart(p.startDate);
+    setEditEnd(p.endDate || '');
+    setEditNotes(p.notes || '');
+    const choice: Exclude<IrregularityReason, ''> = p.isIrregular
+      ? (p.irregularityReason && p.irregularityReason !== 'normal' ? p.irregularityReason : 'other')
+      : 'normal';
+    setEditIrregularChoice(choice);
+    setEditError('');
+  };
+
+  const saveEditedPeriod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPeriod) return;
+    setEditError('');
+    if (!editStart) {
+      setEditError('Please enter a valid start date.');
+      return;
+    }
+    if (editEnd && editEnd < editStart) {
+      setEditError('End date cannot be earlier than start date.');
+      return;
+    }
+    setEditSaving(true);
+    try {
+      const isIrregular = editIrregularChoice !== 'normal';
+      const res = await authFetch(`/api/cycle/periods/${editingPeriod.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          startDate: editStart,
+          endDate: editEnd || null,
+          notes: editNotes.trim(),
+          isIrregular,
+          irregularityReason: isIrregular ? editIrregularChoice : '',
+        }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        const msg = b.error || 'Could not update period record.';
+        setEditError(msg);
+        return;
+      }
+      setEditingPeriod(null);
+      pushToast('Period record updated.', 'success');
+      await loadOverview(month);
+      if (subTab === 'insights') await loadAnalytics();
+      onDataChanged?.();
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const confirmDeletePeriod = async () => {
+    if (!deleteTarget) return;
+    setDeletingPeriod(true);
+    try {
+      const res = await authFetch(`/api/cycle/periods/${deleteTarget.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        pushToast(b.error || 'Could not delete period record.', 'error');
+        return;
+      }
+      setDeleteTarget(null);
       pushToast('Period record deleted.', 'info');
       await loadOverview(month);
+      if (subTab === 'insights') await loadAnalytics();
       onDataChanged?.();
+    } finally {
+      setDeletingPeriod(false);
     }
   };
 
@@ -482,9 +649,37 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
     onDataChanged?.();
   };
 
-  const badge = confidenceBadge(insights?.predictionConfidence ?? 'insufficient_data');
+  const badge = reliabilityBadge(insights?.reliabilityStatus);
   const allCustomChips = Array.from(
     new Set([...(settings?.trackingPreferences?.customSymptoms || []), ...draft.customSymptoms]),
+  );
+
+  const cycleMetaByPeriodKey = useMemo(() => {
+    const byId = new Map<string, CycleInsights['cycleHistory'][number]>();
+    const byStart = new Map<string, CycleInsights['cycleHistory'][number]>();
+    for (const h of insights?.cycleHistory || []) {
+      if (h.id) byId.set(h.id, h);
+      byStart.set(h.startDate, h);
+    }
+    return { byId, byStart };
+  }, [insights]);
+
+  const filteredPeriods = useMemo(() => {
+    return periods.filter((p) => {
+      if (historyFilter === 'normal' && p.isIrregular) return false;
+      if (historyFilter === 'irregular' && !p.isIrregular) return false;
+      if (historyFrom && p.startDate < historyFrom) return false;
+      if (historyTo && p.startDate > historyTo) return false;
+      return true;
+    });
+  }, [periods, historyFilter, historyFrom, historyTo]);
+
+  const normalVsIrregularData = useMemo(
+    () => [
+      { category: 'Normal', count: insights?.normalCyclesCount ?? 0, fill: '#10b981' },
+      { category: 'Irregular (reported)', count: insights?.irregularCyclesCount ?? 0, fill: '#f43f5e' },
+    ],
+    [insights],
   );
 
   return (
@@ -552,7 +747,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
                   : insights.daysUntilNextPeriod > 0
                     ? `In ~${insights.daysUntilNextPeriod} day(s)`
                     : `${Math.abs(insights.daysUntilNextPeriod)} day(s) past estimate`
-                : 'Insufficient data / irregular'}
+                : insights?.reliabilityLabel || 'More history needed'}
             </p>
           </div>
           <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
@@ -562,7 +757,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
             </p>
             <p className="text-[11px] text-stone-500">
               {insights?.averageCycleLengthSource === 'historical'
-                ? `From history (${insights.recordedCyclesCount} logged)`
+                ? `Median ${insights.medianCycleLengthDays ?? insights.averageCycleLengthDays}d · ${insights.validIntervalsCount ?? 0} interval(s)`
                 : insights?.averageCycleLengthSource === 'user_estimate'
                   ? 'User-entered estimate'
                   : 'No history yet'}
@@ -573,7 +768,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
             <span className={`mt-1 inline-flex w-fit items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>
               {badge.label}
             </span>
-            <p className="text-[10px] text-stone-500 line-clamp-2 mt-1">{insights?.predictionNote}</p>
+            <p className="text-[10px] text-stone-500 line-clamp-2 mt-1">{insights?.reliabilityExplanation || insights?.predictionNote}</p>
           </div>
         </div>
 
@@ -951,9 +1146,96 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
       {/* INSIGHTS TAB */}
       {subTab === 'insights' && (
         <div className="space-y-5">
+          {/* Estimate Reliability Explanation */}
+          <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Cycle Insights & Pattern Analysis</h3>
+                <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>
+                  {badge.label}
+                </span>
+              </div>
+              <span className="text-[11px] text-stone-500">{insights?.recentCycleTrendLabel}</span>
+            </div>
+            <p className="text-xs text-stone-600 dark:text-stone-400">
+              {insights?.reliabilityExplanation || insights?.predictionNote}
+            </p>
+            {insights?.predictionWindowStart && insights?.predictionWindowEnd && (
+              <p className="text-[11px] text-stone-500">
+                Estimated window (informational only, not contraception):{' '}
+                <span className="font-mono-num font-medium text-stone-700 dark:text-stone-300">
+                  {formatDate(insights.predictionWindowStart)} – {formatDate(insights.predictionWindowEnd)}
+                </span>
+              </p>
+            )}
+          </section>
+
+          {/* Neutral Health Safeguard Notice (only when repeated unusual patterns are logged) */}
+          {insights?.concerningSymptomNotice && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/70 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/25 p-3.5 text-xs text-amber-900 dark:text-amber-200">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <p>{insights.concerningSymptomNotice}</p>
+            </div>
+          )}
+
+          {/* Historical Statistics Grid */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
-              <p className="text-xs text-stone-500">Period duration</p>
+              <p className="text-xs text-stone-500">Average cycle length</p>
+              <p className="mt-1 text-xl font-semibold font-mono-num">
+                {insights?.averageCycleLengthDays ? `${insights.averageCycleLengthDays} days` : '—'}
+              </p>
+              <p className="text-[11px] text-stone-500">
+                {insights?.averageCycleLengthSource === 'historical'
+                  ? insights.weightedCycleLengthDays
+                    ? `Recency-weighted: ${insights.weightedCycleLengthDays}d`
+                    : 'From actual start dates'
+                  : insights?.averageCycleLengthSource === 'user_estimate'
+                    ? 'User-entered estimate'
+                    : 'Need ≥ 2 start dates'}
+              </p>
+            </div>
+            <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
+              <p className="text-xs text-stone-500">Median cycle length</p>
+              <p className="mt-1 text-xl font-semibold font-mono-num">
+                {insights?.medianCycleLengthDays ? `${insights.medianCycleLengthDays} days` : '—'}
+              </p>
+              <p className="text-[11px] text-stone-500">
+                {insights?.validIntervalsCount
+                  ? `Across ${insights.validIntervalsCount} interval(s)`
+                  : 'Needs ≥ 1 interval'}
+              </p>
+            </div>
+            <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
+              <p className="text-xs text-stone-500">Shortest / longest cycle</p>
+              <p className="mt-1 text-xl font-semibold font-mono-num">
+                {insights?.minCycleLengthDays && insights?.maxCycleLengthDays
+                  ? `${insights.minCycleLengthDays}–${insights.maxCycleLengthDays} d`
+                  : '—'}
+              </p>
+              <p className="text-[11px] text-stone-500">
+                {insights?.cycleLengthVariationDays !== null && insights?.cycleLengthVariationDays !== undefined
+                  ? `Total spread: ${insights.cycleLengthVariationDays} days`
+                  : 'Needs ≥ 2 intervals'}
+              </p>
+            </div>
+            <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
+              <p className="text-xs text-stone-500">Cycle-to-cycle variation</p>
+              <p className="mt-1 text-xl font-semibold font-mono-num">
+                {insights?.cycleToCycleVariationDays !== null && insights?.cycleToCycleVariationDays !== undefined
+                  ? `±${insights.cycleToCycleVariationDays} days`
+                  : '—'}
+              </p>
+              <p className="text-[11px] text-stone-500">
+                {insights?.variabilityTrend === 'more_consistent'
+                  ? 'Becoming more consistent'
+                  : insights?.variabilityTrend === 'more_variable'
+                    ? 'More variable recently'
+                    : 'Avg shift between cycles'}
+              </p>
+            </div>
+            <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
+              <p className="text-xs text-stone-500">Avg bleeding duration</p>
               <p className="mt-1 text-xl font-semibold font-mono-num">
                 {insights?.averagePeriodDurationDays ? `${insights.averagePeriodDurationDays} days` : '—'}
               </p>
@@ -962,17 +1244,16 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
               </p>
             </div>
             <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
-              <p className="text-xs text-stone-500">Cycle variation</p>
-              <p className="mt-1 text-xl font-semibold font-mono-num">
-                {insights?.cycleLengthVariationDays !== null && insights?.cycleLengthVariationDays !== undefined
-                  ? `${insights.cycleLengthVariationDays} days`
-                  : '—'}
+              <p className="text-xs text-stone-500">Total cycles recorded</p>
+              <p className="mt-1 text-xl font-semibold font-mono-num">{insights?.recordedCyclesCount ?? 0}</p>
+              <p className="text-[11px] text-stone-500">{insights?.normalCyclesCount ?? 0} normal</p>
+            </div>
+            <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
+              <p className="text-xs text-stone-500">Irregular cycles reported</p>
+              <p className="mt-1 text-xl font-semibold font-mono-num text-rose-600 dark:text-rose-400">
+                {insights?.irregularCyclesCount ?? 0}
               </p>
-              <p className="text-[11px] text-stone-500">
-                {insights?.minCycleLengthDays && insights?.maxCycleLengthDays
-                  ? `Range: ${insights.minCycleLengthDays}–${insights.maxCycleLengthDays} days`
-                  : 'Needs ≥ 2 intervals'}
-              </p>
+              <p className="text-[11px] text-stone-500">User-reported only</p>
             </div>
             <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
               <p className="text-xs text-stone-500">Average energy</p>
@@ -981,11 +1262,153 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
               </p>
               <p className="text-[11px] text-stone-500">From logged check-ins</p>
             </div>
-            <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
-              <p className="text-xs text-stone-500">Recorded cycles</p>
-              <p className="mt-1 text-xl font-semibold font-mono-num">{insights?.recordedCyclesCount ?? 0}</p>
-              <p className="text-[11px] text-stone-500">Saved in your history</p>
+          </div>
+
+          {/* Personalized Observations */}
+          <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-brand" />
+              <h3 className="text-sm font-semibold">Personalized observations</h3>
             </div>
+            <ul className="space-y-2 text-xs text-stone-700 dark:text-stone-300">
+              {(insights?.personalizedObservations || []).map((obs, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-brand shrink-0" />
+                  <span>{obs}</span>
+                </li>
+              ))}
+            </ul>
+            {(insights?.irregularitySummary?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-stone-100 dark:border-stone-800">
+                {insights!.irregularitySummary.map((item) => (
+                  <span
+                    key={item.reason}
+                    className="inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] text-rose-700 dark:text-rose-300"
+                  >
+                    {item.label}: {item.count}
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 4 Cycle History Visualizations (DD-MM-YYYY) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">Cycle length trend over time</h3>
+                <p className="text-[11px] text-stone-500">Days between consecutive recorded period start dates</p>
+              </div>
+              {!insights?.cycleChangeOverTime?.length ? (
+                <p className="text-xs text-stone-500 py-8 text-center">Record at least 2 period start dates to see cycle length trends.</p>
+              ) : (
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={insights.cycleChangeOverTime}>
+                      <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.2} />
+                      <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} />
+                      <YAxis domain={['auto', 'auto']} tick={{ fontSize: 10, fill: '#78716c' }} width={30} />
+                      <Tooltip
+                        contentStyle={{ borderRadius: 8, fontSize: 12 }}
+                        formatter={(value: unknown, _name: unknown, props: { payload?: { changeDays?: number | null; isIrregular?: boolean } }) => {
+                          const delta = props.payload?.changeDays;
+                          const deltaStr = delta !== null && delta !== undefined ? ` (${delta >= 0 ? '+' : ''}${delta}d)` : '';
+                          const irregStr = props.payload?.isIrregular ? ' · marked irregular' : '';
+                          return [`${String(value)} days${deltaStr}${irregStr}`, 'Cycle length'];
+                        }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="cycleLengthDays"
+                        name="Cycle length (days)"
+                        stroke="#8b5cf6"
+                        strokeWidth={2}
+                        dot={{ r: 4 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </section>
+
+            <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">Bleeding duration trend</h3>
+                <p className="text-[11px] text-stone-500">Recorded period lengths from start date to end date</p>
+              </div>
+              {!insights?.durationTrend?.length ? (
+                <p className="text-xs text-stone-500 py-8 text-center">Add end dates to recorded periods (or daily flow logs) to view duration trends.</p>
+              ) : (
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={insights.durationTrend}>
+                      <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.2} />
+                      <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#78716c' }} width={28} />
+                      <Tooltip
+                        contentStyle={{ borderRadius: 8, fontSize: 12 }}
+                        formatter={(value: unknown) => [`${String(value)} day(s)`, 'Duration']}
+                      />
+                      <Bar dataKey="durationDays" radius={[6, 6, 0, 0]}>
+                        {insights.durationTrend.map((entry, idx) => (
+                          <Cell key={idx} fill={entry.isIrregular ? '#f43f5e' : '#fb7185'} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </section>
+
+            <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">Normal vs user-reported irregular cycles</h3>
+                <p className="text-[11px] text-stone-500">Based strictly on your own irregularity labels</p>
+              </div>
+              {(insights?.recordedCyclesCount ?? 0) === 0 ? (
+                <p className="text-xs text-stone-500 py-8 text-center">No recorded cycles yet.</p>
+              ) : (
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={normalVsIrregularData}>
+                      <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.2} />
+                      <XAxis dataKey="category" tick={{ fontSize: 11, fill: '#78716c' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#78716c' }} width={28} />
+                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                      <Bar dataKey="count" name="Cycles" radius={[6, 6, 0, 0]}>
+                        {normalVsIrregularData.map((entry, idx) => (
+                          <Cell key={idx} fill={entry.fill} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </section>
+
+            <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">Monthly period history</h3>
+                <p className="text-[11px] text-stone-500">Recorded period starts by month</p>
+              </div>
+              {!insights?.monthlyHistory?.length ? (
+                <p className="text-xs text-stone-500 py-8 text-center">No monthly history yet.</p>
+              ) : (
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={insights.monthlyHistory}>
+                      <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.2} />
+                      <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#78716c' }} width={28} />
+                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="normalCount" stackId="a" name="Normal" fill="#10b981" radius={[0, 0, 0, 0]} />
+                      <Bar dataKey="irregularCount" stackId="a" name="Irregular" fill="#f43f5e" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </section>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1039,65 +1462,180 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
         <div className="space-y-4">
           <form
             onSubmit={savePeriod}
-            className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5"
+            className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3"
           >
-            <label className="text-xs text-stone-500">
-              Start date
-              <DateInput
-                required
-                value={newPeriodStart}
-                onChange={setNewPeriodStart}
-                className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
-              />
-            </label>
-            <label className="text-xs text-stone-500">
-              End date (optional)
-              <DateInput
-                value={newPeriodEnd}
-                onChange={setNewPeriodEnd}
-                className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
-              />
-            </label>
-            <label className="text-xs text-stone-500">
-              Notes (optional)
-              <input
-                value={newPeriodNotes}
-                onChange={(e) => setNewPeriodNotes(e.target.value)}
-                placeholder="Optional note"
-                className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs text-stone-900 dark:text-stone-100"
-              />
-            </label>
-            <div className="flex items-end">
-              <button type="submit" className="w-full rounded-lg bg-brand py-2 text-xs font-medium text-white">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <label className="text-xs text-stone-500">
+                Start date
+                <DateInput
+                  required
+                  value={newPeriodStart}
+                  onChange={setNewPeriodStart}
+                  className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                />
+              </label>
+              <label className="text-xs text-stone-500">
+                End date (optional)
+                <DateInput
+                  value={newPeriodEnd}
+                  onChange={setNewPeriodEnd}
+                  className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                />
+              </label>
+              <label className="text-xs text-stone-500">
+                Was this cycle irregular? (optional)
+                <select
+                  value={newPeriodIrregularChoice}
+                  onChange={(e) => setNewPeriodIrregularChoice(e.target.value as Exclude<IrregularityReason, ''>)}
+                  className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs text-stone-900 dark:text-stone-100"
+                >
+                  {IRREGULARITY_REASON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs text-stone-500">
+                Notes (optional)
+                <input
+                  value={newPeriodNotes}
+                  onChange={(e) => setNewPeriodNotes(e.target.value)}
+                  placeholder="Optional note or explanation"
+                  className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs text-stone-900 dark:text-stone-100"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-red-600 dark:text-red-400">{newPeriodError}</p>
+              <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white">
                 Add period
               </button>
             </div>
           </form>
 
           <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3">
-            <h3 className="text-sm font-semibold">Recorded period history</h3>
-            {periods.length === 0 ? (
-              <p className="text-xs text-stone-500 py-6 text-center">No period episodes saved yet.</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold">Recorded period history</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 p-0.5 text-[11px]">
+                  {([
+                    { id: 'all', label: 'All records' },
+                    { id: 'normal', label: 'Normal cycles' },
+                    { id: 'irregular', label: 'Irregular (reported)' },
+                  ] as const).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setHistoryFilter(f.id)}
+                      className={`rounded-md px-2.5 py-1 transition-colors ${
+                        historyFilter === f.id
+                          ? 'bg-brand text-white font-medium'
+                          : 'text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-end gap-2 pb-2 border-b border-stone-100 dark:border-stone-800 text-xs">
+              <label className="text-stone-500">
+                From
+                <DateInput
+                  value={historyFrom}
+                  onChange={setHistoryFrom}
+                  className="mt-1 w-36 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1.5 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                />
+              </label>
+              <label className="text-stone-500">
+                To
+                <DateInput
+                  value={historyTo}
+                  onChange={setHistoryTo}
+                  className="mt-1 w-36 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1.5 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                />
+              </label>
+              {(historyFrom || historyTo || historyFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFilter('all');
+                    setHistoryFrom('');
+                    setHistoryTo('');
+                  }}
+                  className="rounded-lg border border-stone-200 dark:border-stone-700 px-2.5 py-1.5 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  Reset filters
+                </button>
+              )}
+              <span className="ml-auto text-[11px] text-stone-500">
+                Showing {filteredPeriods.length} of {periods.length}
+              </span>
+            </div>
+
+            {filteredPeriods.length === 0 ? (
+              <p className="text-xs text-stone-500 py-6 text-center">
+                {periods.length === 0 ? 'No period episodes saved yet.' : 'No records match the selected filters.'}
+              </p>
             ) : (
               <div className="divide-y divide-stone-100 dark:divide-stone-800 text-xs">
-                {periods.map((p) => (
-                  <div key={p.id} className="py-2.5 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="font-medium font-mono-num text-stone-900 dark:text-stone-100">
-                        {formatDate(p.startDate)} {p.endDate ? `→ ${formatDate(p.endDate)}` : '(end date not set)'}
-                      </p>
-                      {p.notes && <p className="text-stone-500 mt-0.5">{p.notes}</p>}
+                {filteredPeriods.map((p) => {
+                  const meta = cycleMetaByPeriodKey.byId.get(p.id) || cycleMetaByPeriodKey.byStart.get(p.startDate);
+                  return (
+                    <div key={p.id} className="py-3 flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium font-mono-num text-stone-900 dark:text-stone-100">
+                            {formatDate(p.startDate)} {p.endDate ? `→ ${formatDate(p.endDate)}` : '(end date not set)'}
+                          </p>
+                          {meta?.cycleLengthDays ? (
+                            <span className="inline-flex items-center rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-0.5 text-[10px] font-mono-num text-stone-600 dark:text-stone-300">
+                              {meta.cycleLengthDays}-day cycle
+                            </span>
+                          ) : meta?.isGapTooLarge ? (
+                            <span className="inline-flex items-center rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-0.5 text-[10px] text-stone-500">
+                              &gt;90d gap excluded
+                            </span>
+                          ) : null}
+                          {p.isIrregular && (
+                            <span className="inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[10px] font-medium text-rose-700 dark:text-rose-300">
+                              {getIrregularityLabel(p.irregularityReason, true)}
+                            </span>
+                          )}
+                          {p.notes && (
+                            <span className="inline-flex items-center gap-1 text-[10px] text-stone-500" title="Has notes">
+                              <FileText className="h-3 w-3" /> Notes
+                            </span>
+                          )}
+                        </div>
+                        {p.notes && <p className="text-stone-500 line-clamp-2">{p.notes}</p>}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditPeriod(p)}
+                          className="rounded-lg p-1.5 text-stone-400 hover:text-brand hover:bg-stone-100 dark:hover:bg-stone-800"
+                          aria-label="Edit period record"
+                          title="Edit"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(p)}
+                          className="rounded-lg p-1.5 text-stone-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
+                          aria-label="Delete period record"
+                          title="Delete"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deletePeriod(p.id)}
-                      className="text-stone-400 hover:text-red-500 p-1"
-                      aria-label="Delete period record"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -1288,6 +1826,126 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
               )}
             </div>
           </section>
+        </div>
+      )}
+
+      {/* EDIT PERIOD MODAL */}
+      {editingPeriod && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={saveEditedPeriod}
+            className="w-full max-w-md rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4 shadow-lg"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Edit period record</h3>
+              <button
+                type="button"
+                onClick={() => setEditingPeriod(null)}
+                className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
+                aria-label="Close edit modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block text-stone-600 dark:text-stone-400 space-y-1">
+                  <span>Start date</span>
+                  <DateInput
+                    required
+                    value={editStart}
+                    onChange={setEditStart}
+                    className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                  />
+                </label>
+                <label className="block text-stone-600 dark:text-stone-400 space-y-1">
+                  <span>End date (optional)</span>
+                  <DateInput
+                    value={editEnd}
+                    onChange={setEditEnd}
+                    className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                  />
+                </label>
+              </div>
+              <label className="block text-stone-600 dark:text-stone-400 space-y-1">
+                <span>Was this cycle irregular?</span>
+                <select
+                  value={editIrregularChoice}
+                  onChange={(e) => setEditIrregularChoice(e.target.value as Exclude<IrregularityReason, ''>)}
+                  className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs text-stone-900 dark:text-stone-100"
+                >
+                  {IRREGULARITY_REASON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-stone-600 dark:text-stone-400 space-y-1">
+                <span>Notes (optional)</span>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="Optional explanation or personal notes"
+                  className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs text-stone-900 dark:text-stone-100 resize-none"
+                />
+              </label>
+              {editError && <p className="text-red-600 dark:text-red-400">{editError}</p>}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
+              <button
+                type="button"
+                onClick={() => setEditingPeriod(null)}
+                className="rounded-lg border border-stone-200 dark:border-stone-700 px-3.5 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={editSaving}
+                className="rounded-lg bg-brand px-4 py-1.5 text-xs font-medium text-white disabled:opacity-60"
+              >
+                {editSaving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* DELETE CONFIRMATION MODAL */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4 shadow-lg">
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Delete period record?</h3>
+              <p className="text-xs text-stone-600 dark:text-stone-400">
+                Permanently remove the record starting{' '}
+                <span className="font-mono-num font-medium text-stone-900 dark:text-stone-100">
+                  {formatDate(deleteTarget.startDate)}
+                </span>
+                {deleteTarget.endDate ? ` to ${formatDate(deleteTarget.endDate)}` : ''}? Cycle statistics and insights will be recalculated.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg border border-stone-200 dark:border-stone-700 px-3.5 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingPeriod}
+                onClick={confirmDeletePeriod}
+                className="rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-medium text-white disabled:opacity-60"
+              >
+                {deletingPeriod ? 'Deleting...' : 'Delete record'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

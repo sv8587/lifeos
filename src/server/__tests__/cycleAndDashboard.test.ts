@@ -3,11 +3,13 @@ import {
   buildPeriodEpisodes,
   calculateCycleInsights,
   CYCLE_DISCLAIMER,
+  IRREGULARITY_REASON_OPTIONS,
   isValidIsoDate,
 } from '../../lib/cycleMath';
 import {
   cycleDailyLogSchema,
   cyclePeriodSchema,
+  cyclePeriodUpdateSchema,
   cycleSettingsSchema,
   dailyCheckInSchema,
 } from '../validation';
@@ -297,6 +299,153 @@ test('dailyCheckInSchema validates payload and rejects invalid scale/date', () =
   );
   assert.equal(dailyCheckInSchema.safeParse({ energyLevel: 9 }).success, false);
   assert.equal(dailyCheckInSchema.safeParse({ date: '2026/12/29' }).success, false);
+});
+
+// 13. Irregularity validation & partial update schema never resets omitted fields
+test('cyclePeriodSchema and cyclePeriodUpdateSchema validate irregularity fields safely', () => {
+  assert.equal(IRREGULARITY_REASON_OPTIONS.length, 8);
+  const validCreate = cyclePeriodSchema.safeParse({
+    startDate: '2026-11-01',
+    endDate: '2026-11-06',
+    notes: 'Delayed due to travel',
+    isIrregular: true,
+    irregularityReason: 'period_delayed',
+  });
+  assert.equal(validCreate.success, true);
+
+  assert.equal(
+    cyclePeriodSchema.safeParse({
+      startDate: '2026-11-01',
+      isIrregular: true,
+      irregularityReason: 'invalid_reason',
+    }).success,
+    false,
+  );
+
+  // Partial update omitting isIrregular / notes must leave them undefined (not reset to defaults)
+  const partialUpdate = cyclePeriodUpdateSchema.safeParse({ endDate: '2026-11-07' });
+  assert.equal(partialUpdate.success, true);
+  if (partialUpdate.success) {
+    assert.equal(partialUpdate.data.isIrregular, undefined);
+    assert.equal(partialUpdate.data.notes, undefined);
+    assert.equal(partialUpdate.data.irregularityReason, undefined);
+    assert.equal(partialUpdate.data.endDate, '2026-11-07');
+  }
+});
+
+// 14. Variable cycles keep full historical stats, median, DD-MM-YYYY labels, and personalized observations
+test('variable cycles show full statistics and never auto-mark cycles irregular', () => {
+  const result = calculateCycleInsights({
+    today: '2026-12-30',
+    settings: { regularity: 'unsure' },
+    periods: [
+      { id: 'p1', startDate: '2026-06-01', endDate: '2026-06-05' }, // normal (25d)
+      { id: 'p2', startDate: '2026-06-26', endDate: '2026-06-30' }, // normal (40d)
+      { id: 'p3', startDate: '2026-08-05', endDate: '2026-08-10', isIrregular: true, irregularityReason: 'period_delayed', notes: 'Exam stress' }, // user-reported irregular (29d)
+      { id: 'p4', startDate: '2026-09-03', endDate: '2026-09-07' }, // normal (38d)
+      { id: 'p5', startDate: '2026-10-11', endDate: '2026-10-15' },
+    ],
+    dailyLogs: [],
+  });
+  // Only the 1 explicitly marked period is irregular — the 40d cycle is NOT auto-marked
+  assert.equal(result.irregularCyclesCount, 1);
+  assert.equal(result.normalCyclesCount, 4);
+  assert.equal(result.recordedCyclesCount, 5);
+  assert.equal(result.validIntervalsCount, 4);
+  assert.equal(result.minCycleLengthDays, 25);
+  assert.equal(result.maxCycleLengthDays, 40);
+  assert.equal(result.cycleLengthVariationDays, 15);
+  assert.equal(result.medianCycleLengthDays, 33.5);
+  assert.equal(result.cycleToCycleVariationDays !== null && result.cycleToCycleVariationDays > 0, true);
+  assert.equal(result.reliabilityStatus, 'variable_pattern');
+  assert.equal(result.predictedNextPeriodStart, null);
+  assert.equal(result.cycleChangeOverTime[0].label, '01-06-2026');
+  assert.equal(result.durationTrend[0].label, '01-06-2026');
+  assert.equal(result.personalizedObservations.some((o) => /marked 1 cycle as irregular/i.test(o)), true);
+  assert.equal(result.personalizedObservations.some((o) => /varied considerably/i.test(o)), true);
+  assert.equal(result.monthlyHistory.length, 4);
+  assert.equal(result.monthlyHistory[0].periodCount, 2);
+});
+
+// 15. Gaps > 90 days are excluded as missing records, not treated as missed periods
+test('gaps longer than 90 days are excluded from averages and flagged cleanly', () => {
+  const result = calculateCycleInsights({
+    today: '2026-12-30',
+    settings: { regularity: 'unsure' },
+    periods: [
+      { id: 'p1', startDate: '2026-01-01', endDate: '2026-01-05' },
+      { id: 'p2', startDate: '2026-01-29', endDate: '2026-02-02' }, // 28d
+      { id: 'p3', startDate: '2026-08-01', endDate: '2026-08-05' }, // >90d gap excluded
+      { id: 'p4', startDate: '2026-08-31', endDate: '2026-09-04' }, // 30d
+    ],
+    dailyLogs: [],
+  });
+  assert.equal(result.validIntervalsCount, 2);
+  assert.equal(result.averageCycleLengthDays, 29);
+  assert.equal(result.cycleHistory.some((h) => h.isGapTooLarge), true);
+  assert.equal(result.personalizedObservations.some((o) => /90 days/i.test(o)), true);
+});
+
+// 16. Adaptive trend detects becoming more consistent & concerning symptoms stay non-diagnostic
+test('becoming_consistent status activates when recent cycles tighten relative to earlier history', () => {
+  const result = calculateCycleInsights({
+    today: '2026-12-30',
+    settings: { regularity: 'unsure' },
+    periods: [
+      { id: 'p1', startDate: '2026-05-01', endDate: '2026-05-05' }, // 25d
+      { id: 'p2', startDate: '2026-05-26', endDate: '2026-05-30' }, // 35d -> earlier range 10d
+      { id: 'p3', startDate: '2026-06-30', endDate: '2026-07-04' }, // 29d
+      { id: 'p4', startDate: '2026-07-29', endDate: '2026-08-02' }, // 28d
+      { id: 'p5', startDate: '2026-08-26', endDate: '2026-08-30' }, // 29d -> recent range 1d
+      { id: 'p6', startDate: '2026-09-24', endDate: '2026-09-28' },
+    ],
+    dailyLogs: [],
+  });
+  assert.equal(result.variabilityTrend, 'more_consistent');
+  assert.equal(result.reliabilityStatus, 'becoming_consistent');
+  assert.equal(result.predictedNextPeriodStart !== null, true);
+});
+
+test('repeated unusual flow/duration triggers neutral healthcare consultation note without diagnosing', () => {
+  const result = calculateCycleInsights({
+    today: '2026-12-30',
+    settings: { regularity: 'unsure' },
+    periods: [
+      { id: 'p1', startDate: '2026-10-01', endDate: '2026-10-09', isIrregular: true, irregularityReason: 'unusual_duration' },
+      { id: 'p2', startDate: '2026-11-01', endDate: '2026-11-08', isIrregular: true, irregularityReason: 'unusual_flow' },
+    ],
+    dailyLogs: [],
+  });
+  assert.equal(result.concerningSymptomNotice !== null, true);
+  assert.match(result.concerningSymptomNotice!, /qualified healthcare professional/i);
+  assert.match(result.concerningSymptomNotice!, /does not diagnose/i);
+});
+
+// 17. Personalized observation highlights last 3 cycles longer than historical median
+test('personalized observation identifies last 3 recorded cycles longer than median', () => {
+  const result = calculateCycleInsights({
+    today: '2026-12-30',
+    settings: { regularity: 'unsure' },
+    periods: [
+      { id: 'p1', startDate: '2026-04-01' }, // 26d
+      { id: 'p2', startDate: '2026-04-27' }, // 27d
+      { id: 'p3', startDate: '2026-05-24' }, // 26d
+      { id: 'p4', startDate: '2026-06-19' }, // 28d
+      { id: 'p5', startDate: '2026-07-17' }, // 31d
+      { id: 'p6', startDate: '2026-08-17' }, // 32d
+      { id: 'p7', startDate: '2026-09-18' }, // 33d
+      { id: 'p8', startDate: '2026-10-21' },
+    ],
+    dailyLogs: [],
+  });
+  assert.equal(result.medianCycleLengthDays, 28);
+  assert.equal(result.recentCycleTrend, 'longer');
+  assert.equal(
+    result.personalizedObservations.some((o) => /last three recorded cycles were longer/i.test(o)),
+    true,
+  );
+  // Cycle lengths never use bleeding duration (no end dates supplied above, yet intervals are exact!)
+  assert.equal(result.averageCycleLengthSource, 'historical');
 });
 
 console.log(`\nAll ${passed} tests passed.`);

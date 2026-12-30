@@ -156,10 +156,32 @@ export const cycleSettingsSchema = z.object({
     .optional(),
 });
 
+export const cyclePeriodIrregularityReasonSchema = z.enum([
+  '',
+  'normal',
+  'longer_than_usual',
+  'shorter_than_usual',
+  'period_delayed',
+  'came_earlier',
+  'unusual_duration',
+  'unusual_flow',
+  'other',
+]);
+
 export const cyclePeriodSchema = z.object({
   startDate: isoDateStr,
   endDate: isoDateStr.nullable().optional(),
   notes: z.string().max(500).optional().default(''),
+  isIrregular: z.boolean().optional().default(false),
+  irregularityReason: cyclePeriodIrregularityReasonSchema.optional().default(''),
+});
+
+export const cyclePeriodUpdateSchema = z.object({
+  startDate: isoDateStr.optional(),
+  endDate: isoDateStr.nullable().optional(),
+  notes: z.string().max(500).optional(),
+  isIrregular: z.boolean().optional(),
+  irregularityReason: cyclePeriodIrregularityReasonSchema.optional(),
 });
 
 export const cycleDailyLogSchema = z.object({

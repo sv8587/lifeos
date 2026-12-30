@@ -2159,6 +2159,8 @@ export const cyclePeriods = pgTable(
     startDate: text('start_date').notNull(), // YYYY-MM-DD
     endDate: text('end_date'), // YYYY-MM-DD (nullable while ongoing or unknown)
     notes: text('notes').notNull().default(''),
+    isIrregular: boolean('is_irregular').notNull().default(false),
+    irregularityReason: text('irregularity_reason').notNull().default(''),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },

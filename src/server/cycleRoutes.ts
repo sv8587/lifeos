@@ -15,8 +15,20 @@ import {
   weightLogs,
 } from '../db/schema.ts';
 import { requireAuth, type AuthRequest } from '../middleware/auth.ts';
-import { addDaysIso, calculateCycleInsights, CYCLE_DISCLAIMER, isValidIsoDate } from '../lib/cycleMath.ts';
-import { cycleDailyLogSchema, cyclePeriodSchema, cycleSettingsSchema } from './validation.ts';
+import {
+  addDaysIso,
+  calculateCycleInsights,
+  CYCLE_DISCLAIMER,
+  isValidIsoDate,
+  normalizeIrregularityReason,
+} from '../lib/cycleMath.ts';
+import { getTodayIsoIst } from '../lib/dateTimeFormat.ts';
+import {
+  cycleDailyLogSchema,
+  cyclePeriodSchema,
+  cyclePeriodUpdateSchema,
+  cycleSettingsSchema,
+} from './validation.ts';
 
 const router = Router();
 router.use(requireAuth);
@@ -24,7 +36,7 @@ router.use(requireAuth);
 const genId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 12)}`;
 
 function resolveDate(raw: unknown): string {
-  return isValidIsoDate(raw) ? raw : new Date().toISOString().slice(0, 10);
+  return isValidIsoDate(raw) ? raw : getTodayIsoIst();
 }
 
 function defaultSettings(userId: string) {
@@ -89,7 +101,10 @@ router.get('/summary', async (req: AuthRequest, res) => {
       daysUntilNextPeriod: insights.daysUntilNextPeriod,
       predictionConfidence: insights.predictionConfidence,
       predictionNote: insights.predictionNote,
+      reliabilityStatus: insights.reliabilityStatus,
+      reliabilityLabel: insights.reliabilityLabel,
       recordedCyclesCount: insights.recordedCyclesCount,
+      irregularCyclesCount: insights.irregularCyclesCount,
       todayLog: todayLog
         ? {
             bleedingFlow: todayLog.bleedingFlow,
@@ -256,11 +271,13 @@ router.post('/periods', async (req: AuthRequest, res) => {
       res.status(400).json({ error: 'Provide a valid period start date.' });
       return;
     }
-    const { startDate, endDate, notes } = parsed.data;
+    const { startDate, endDate, notes, isIrregular, irregularityReason } = parsed.data;
     if (endDate && endDate < startDate) {
       res.status(400).json({ error: 'End date cannot be earlier than start date.' });
       return;
     }
+    const cleanIrregular = Boolean(isIrregular);
+    const cleanReason = normalizeIrregularityReason(irregularityReason, cleanIrregular);
 
     const [saved] = await db
       .insert(cyclePeriods)
@@ -270,12 +287,16 @@ router.post('/periods', async (req: AuthRequest, res) => {
         startDate,
         endDate: endDate ?? null,
         notes: notes || '',
+        isIrregular: cleanIrregular,
+        irregularityReason: cleanReason,
       })
       .onConflictDoUpdate({
         target: [cyclePeriods.userId, cyclePeriods.startDate],
         set: {
           endDate: endDate ?? null,
           notes: notes || '',
+          isIrregular: cleanIrregular,
+          irregularityReason: cleanReason,
           updatedAt: new Date(),
         },
       })
@@ -291,7 +312,7 @@ router.patch('/periods/:id', async (req: AuthRequest, res) => {
   try {
     const uid = req.user!.uid;
     const periodId = String(req.params['id']);
-    const parsed = cyclePeriodSchema.partial().safeParse(req.body);
+    const parsed = cyclePeriodUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid period update.' });
       return;
@@ -311,12 +332,34 @@ router.patch('/periods/:id', async (req: AuthRequest, res) => {
       res.status(400).json({ error: 'End date cannot be earlier than start date.' });
       return;
     }
+    // Prevent duplicate start dates for the same user when editing startDate
+    if (nextStart !== existing.startDate) {
+      const [conflict] = await db
+        .select({ id: cyclePeriods.id })
+        .from(cyclePeriods)
+        .where(and(eq(cyclePeriods.userId, uid), eq(cyclePeriods.startDate, nextStart)))
+        .limit(1);
+      if (conflict && conflict.id !== periodId) {
+        res.status(409).json({ error: 'Another period record already uses this start date.' });
+        return;
+      }
+    }
+    const nextIsIrregular =
+      parsed.data.isIrregular !== undefined ? parsed.data.isIrregular : Boolean(existing.isIrregular);
+    const rawReason =
+      parsed.data.irregularityReason !== undefined
+        ? parsed.data.irregularityReason
+        : existing.irregularityReason;
+    const nextReason = normalizeIrregularityReason(rawReason, nextIsIrregular);
+
     const [updated] = await db
       .update(cyclePeriods)
       .set({
         startDate: nextStart,
         endDate: nextEnd,
-        notes: parsed.data.notes ?? existing.notes,
+        notes: parsed.data.notes !== undefined ? parsed.data.notes : existing.notes,
+        isIrregular: nextIsIrregular,
+        irregularityReason: nextReason,
         updatedAt: new Date(),
       })
       .where(and(eq(cyclePeriods.id, periodId), eq(cyclePeriods.userId, uid)))
@@ -330,9 +373,14 @@ router.patch('/periods/:id', async (req: AuthRequest, res) => {
 router.delete('/periods/:id', async (req: AuthRequest, res) => {
   try {
     const uid = req.user!.uid;
-    await db
+    const deleted = await db
       .delete(cyclePeriods)
-      .where(and(eq(cyclePeriods.id, String(req.params['id'])), eq(cyclePeriods.userId, uid)));
+      .where(and(eq(cyclePeriods.id, String(req.params['id'])), eq(cyclePeriods.userId, uid)))
+      .returning({ id: cyclePeriods.id });
+    if (deleted.length === 0) {
+      res.status(404).json({ error: 'Period record not found.' });
+      return;
+    }
     res.json({ ok: true });
   } catch {
     res.status(500).json({ error: 'Could not delete period entry.' });
@@ -547,14 +595,32 @@ router.get('/analytics', async (req: AuthRequest, res) => {
         currentCycleDay: fullInsights.currentCycleDay,
         averageCycleLengthDays: fullInsights.averageCycleLengthDays,
         averageCycleLengthSource: fullInsights.averageCycleLengthSource,
+        medianCycleLengthDays: fullInsights.medianCycleLengthDays,
+        weightedCycleLengthDays: fullInsights.weightedCycleLengthDays,
         averagePeriodDurationDays: fullInsights.averagePeriodDurationDays,
         cycleLengthVariationDays: fullInsights.cycleLengthVariationDays,
+        cycleToCycleVariationDays: fullInsights.cycleToCycleVariationDays,
         minCycleLengthDays: fullInsights.minCycleLengthDays,
         maxCycleLengthDays: fullInsights.maxCycleLengthDays,
         recordedCyclesCount: fullInsights.recordedCyclesCount,
+        validIntervalsCount: fullInsights.validIntervalsCount,
+        irregularCyclesCount: fullInsights.irregularCyclesCount,
+        normalCyclesCount: fullInsights.normalCyclesCount,
+        recentCycleTrend: fullInsights.recentCycleTrend,
+        recentCycleTrendLabel: fullInsights.recentCycleTrendLabel,
+        variabilityTrend: fullInsights.variabilityTrend,
         predictionConfidence: fullInsights.predictionConfidence,
         predictionNote: fullInsights.predictionNote,
+        reliabilityStatus: fullInsights.reliabilityStatus,
+        reliabilityLabel: fullInsights.reliabilityLabel,
+        reliabilityExplanation: fullInsights.reliabilityExplanation,
         cycleHistory: fullInsights.cycleHistory,
+        cycleChangeOverTime: fullInsights.cycleChangeOverTime,
+        durationTrend: fullInsights.durationTrend,
+        monthlyHistory: fullInsights.monthlyHistory,
+        irregularitySummary: fullInsights.irregularitySummary,
+        personalizedObservations: fullInsights.personalizedObservations,
+        concerningSymptomNotice: fullInsights.concerningSymptomNotice,
       },
       loggedDaysCount: rangeLogs.length,
       symptomFrequency: Array.from(symptomMap.entries())
