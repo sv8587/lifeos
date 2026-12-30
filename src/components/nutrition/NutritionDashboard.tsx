@@ -8,6 +8,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
+import { formatDate, formatTime } from '../../lib/dateTimeFormat';
+import { DateInput } from '../ui/DateTimeInputs';
 import { useAppStore } from '../../store/useAppStore';
 import { FoodDatabaseModal } from './FoodDatabaseModal';
 import { MealLogModal } from './MealLogModal';
@@ -261,11 +263,10 @@ export const NutritionDashboard: React.FC<Props> = ({ onGoToWeightTab, onDataCha
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
+          <DateInput
             value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+            onChange={setSelectedDate}
+            className="w-36 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num text-stone-900 dark:text-stone-100"
           />
           <button
             type="button"
@@ -340,7 +341,7 @@ export const NutritionDashboard: React.FC<Props> = ({ onGoToWeightTab, onDataCha
               <div>
                 <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Daily nutrition summary</h2>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
-                  Estimated intake for <span className="font-mono-num">{selectedDate}</span> · Values vary by recipe and serving size
+                  Estimated intake for <span className="font-mono-num">{formatDate(selectedDate)}</span> · Values vary by recipe and serving size
                 </p>
               </div>
               <button
@@ -472,7 +473,7 @@ export const NutritionDashboard: React.FC<Props> = ({ onGoToWeightTab, onDataCha
                         <div key={entry.id} className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950 p-3 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] text-stone-500 capitalize">
-                              {entry.source === 'mess' ? 'Mess food' : entry.source === 'outside' ? 'Outside food' : 'Home food'} · <span className="font-mono-num">{entry.loggedAt}</span>
+                              {entry.source === 'mess' ? 'Mess food' : entry.source === 'outside' ? 'Outside food' : 'Home food'} · <span className="font-mono-num">{formatTime(entry.loggedAt)}</span>
                             </span>
                             <button type="button" onClick={() => handleDeleteMeal(entry.id)} aria-label="Remove meal" className="text-stone-400 hover:text-red-500">
                               <Trash2 className="h-3.5 w-3.5" />
@@ -562,13 +563,13 @@ export const NutritionDashboard: React.FC<Props> = ({ onGoToWeightTab, onDataCha
 
               <div className="max-h-36 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800 text-xs">
                 {todayWaterLogs.length === 0 ? (
-                  <p className="py-2 text-stone-400">No water logged for {selectedDate} yet.</p>
+                  <p className="py-2 text-stone-400">No water logged for {formatDate(selectedDate)} yet.</p>
                 ) : (
                   todayWaterLogs.map((h) => (
                     <div key={h.id} className="py-1.5 flex items-center justify-between">
                       <span>
                         <span className="font-mono-num font-medium text-stone-800 dark:text-stone-200">{h.amountMl} ml</span>
-                        <span className="text-stone-400 ml-1.5">{h.containerLabel} · {h.loggedAt}</span>
+                        <span className="text-stone-400 ml-1.5">{h.containerLabel} · {formatTime(h.loggedAt)}</span>
                       </span>
                       <button type="button" onClick={() => handleDeleteWater(h.id)} className="text-stone-400 hover:text-red-500">
                         <Trash2 className="h-3.5 w-3.5" />

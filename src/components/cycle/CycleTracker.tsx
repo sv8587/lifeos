@@ -26,6 +26,8 @@ import {
 import { authFetch } from '../../lib/firebase';
 import { useAppStore } from '../../store/useAppStore';
 import { CYCLE_DISCLAIMER } from '../../lib/cycleMath';
+import { formatDate, formatMonthYear, getTodayIsoIst } from '../../lib/dateTimeFormat';
+import { DateInput } from '../ui/DateTimeInputs';
 
 interface CycleTrackingPrefs {
   trackDischarge: boolean;
@@ -173,16 +175,11 @@ const MOOD_OPTIONS = [
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return getTodayIsoIst();
 }
 
 function monthLabel(ym: string) {
-  const [y, m] = ym.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  return formatMonthYear(ym);
 }
 
 function shiftMonth(ym: string, delta: number) {
@@ -383,7 +380,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
         pushToast(b.error || 'Could not save daily log.', 'error');
         return;
       }
-      pushToast(`Saved check-in for ${selectedDate}.`, 'success');
+      pushToast(`Saved check-in for ${formatDate(selectedDate)}.`, 'success');
       await loadOverview(month);
       onDataChanged?.();
     } finally {
@@ -546,7 +543,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
           <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3">
             <p className="text-[11px] text-stone-500">Next estimated period</p>
             <p className="mt-0.5 text-lg font-semibold font-mono-num text-stone-900 dark:text-stone-50">
-              {insights?.predictedNextPeriodStart ? insights.predictedNextPeriodStart.slice(5) : 'Paused'}
+              {insights?.predictedNextPeriodStart ? formatDate(insights.predictedNextPeriodStart) : 'Paused'}
             </p>
             <p className="text-[11px] text-stone-500">
               {insights?.daysUntilNextPeriod !== null && insights?.daysUntilNextPeriod !== undefined
@@ -719,7 +716,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-                  Daily log · <span className="font-mono-num">{selectedDate}</span>
+                  Daily log · <span className="font-mono-num">{formatDate(selectedDate)}</span>
                 </h3>
                 <p className="text-[11px] text-stone-500">Tap chips to log — all fields are optional.</p>
               </div>
@@ -945,7 +942,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
               onClick={saveDailyLog}
               className="w-full rounded-lg bg-brand py-2 text-xs font-medium text-white disabled:opacity-60"
             >
-              {saving ? 'Saving...' : `Save log for ${selectedDate}`}
+              {saving ? 'Saving...' : `Save log for ${formatDate(selectedDate)}`}
             </button>
           </section>
         </div>
@@ -1022,7 +1019,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
               ) : (
                 <div className="h-52">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={trends.dailyTrends.map((d) => ({ ...d, label: d.date.slice(5) }))}>
+                    <LineChart data={trends.dailyTrends.map((d) => ({ ...d, label: formatDate(d.date) }))}>
                       <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} />
                       <YAxis tick={{ fontSize: 10, fill: '#78716c' }} width={28} />
                       <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
@@ -1046,20 +1043,18 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
           >
             <label className="text-xs text-stone-500">
               Start date
-              <input
+              <DateInput
                 required
-                type="date"
                 value={newPeriodStart}
-                onChange={(e) => setNewPeriodStart(e.target.value)}
+                onChange={setNewPeriodStart}
                 className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
               />
             </label>
             <label className="text-xs text-stone-500">
               End date (optional)
-              <input
-                type="date"
+              <DateInput
                 value={newPeriodEnd}
-                onChange={(e) => setNewPeriodEnd(e.target.value)}
+                onChange={setNewPeriodEnd}
                 className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
               />
             </label>
@@ -1089,7 +1084,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
                   <div key={p.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div>
                       <p className="font-medium font-mono-num text-stone-900 dark:text-stone-100">
-                        {p.startDate} {p.endDate ? `→ ${p.endDate}` : '(end date not set)'}
+                        {formatDate(p.startDate)} {p.endDate ? `→ ${formatDate(p.endDate)}` : '(end date not set)'}
                       </p>
                       {p.notes && <p className="text-stone-500 mt-0.5">{p.notes}</p>}
                     </div>
@@ -1117,19 +1112,17 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <label className="text-xs text-stone-600 dark:text-stone-400 space-y-1">
                 <span>Last period start date</span>
-                <input
-                  type="date"
+                <DateInput
                   value={settingsDraft.lastPeriodStartDate || ''}
-                  onChange={(e) => setSettingsDraft({ ...settingsDraft, lastPeriodStartDate: e.target.value || null })}
+                  onChange={(val) => setSettingsDraft({ ...settingsDraft, lastPeriodStartDate: val || null })}
                   className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
                 />
               </label>
               <label className="text-xs text-stone-600 dark:text-stone-400 space-y-1">
                 <span>Last period end date</span>
-                <input
-                  type="date"
+                <DateInput
                   value={settingsDraft.lastPeriodEndDate || ''}
-                  onChange={(e) => setSettingsDraft({ ...settingsDraft, lastPeriodEndDate: e.target.value || null })}
+                  onChange={(val) => setSettingsDraft({ ...settingsDraft, lastPeriodEndDate: val || null })}
                   className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
                 />
               </label>

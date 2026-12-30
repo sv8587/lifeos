@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
+import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { DateInput } from '../components/ui/DateTimeInputs';
 
 export const AnalyticsView: React.FC = () => {
   const profile = useAppStore((s) => s.profile);
@@ -111,7 +113,7 @@ export const AnalyticsView: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayIsoIst();
     Promise.all([
       authFetch(`/api/analytics/overview?range=${range}&date=${today}`).then((r) => (r.ok ? r.json() : null)),
       authFetch(`/api/cycle/analytics?range=${range}&date=${today}`).then((r) => (r.ok ? r.json() : null)),
@@ -134,11 +136,12 @@ export const AnalyticsView: React.FC = () => {
   const accentColor = preferences?.accentColor || '#d97706';
 
   const last7Days = useMemo(() => {
+    const today = getTodayIsoIst();
+    const [y, m, d] = today.split('-').map(Number);
     const days: string[] = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      days.push(d.toISOString().slice(0, 10));
+      const dt = new Date(Date.UTC(y, m - 1, d - i));
+      days.push(dt.toISOString().slice(0, 10));
     }
     return days;
   }, []);
@@ -152,7 +155,7 @@ export const AnalyticsView: React.FC = () => {
         .filter((s) => s.date === day)
         .reduce((acc, s) => acc + s.durationMinutes, 0);
       return {
-        label: day.slice(5),
+        label: formatDate(day),
         completed,
         focusMins,
       };
@@ -186,12 +189,12 @@ export const AnalyticsView: React.FC = () => {
   }, [focusSessions]);
 
   const weightChartData = useMemo(
-    () => weightLogs.slice(-14).map((w) => ({ label: w.date.slice(5), weight: Number(w.weightKg) })),
+    () => weightLogs.slice(-14).map((w) => ({ label: formatDate(w.date), weight: Number(w.weightKg) })),
     [weightLogs],
   );
 
   const sleepChartData = useMemo(
-    () => sleepLogs.slice(-14).map((s) => ({ label: s.date.slice(5), hours: Number(s.durationHours) })),
+    () => sleepLogs.slice(-14).map((s) => ({ label: formatDate(s.date), hours: Number(s.durationHours) })),
     [sleepLogs],
   );
 
@@ -755,11 +758,10 @@ export const AnalyticsView: React.FC = () => {
               placeholder="Category"
               className="sm:col-span-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-1.5 text-sm text-stone-900 dark:text-stone-100"
             />
-            <input
-              type="date"
+            <DateInput
               value={newGoalDate}
-              onChange={(e) => setNewGoalDate(e.target.value)}
-              className="sm:col-span-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1.5 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+              onChange={setNewGoalDate}
+              className="sm:col-span-2 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1.5 text-xs font-mono-num text-stone-900 dark:text-stone-100"
             />
             <button
               type="submit"
@@ -783,7 +785,7 @@ export const AnalyticsView: React.FC = () => {
                       </p>
                       <p className="text-xs text-stone-500 dark:text-stone-400">
                         {goal.category}
-                        {goal.targetDate ? ` · Target ${goal.targetDate}` : ''}
+                        {goal.targetDate ? ` · Target ${formatDate(goal.targetDate)}` : ''}
                       </p>
                     </div>
                     <button

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, Send, X } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
+import { formatDate, getNowTimeIst, getTodayIsoIst } from '../lib/dateTimeFormat';
 
 interface ProposedTask {
   title: string;
@@ -124,9 +125,8 @@ export const AiPlannerView: React.FC = () => {
     if (!text || sending) return;
     setSending(true);
     setError(null);
-    const now = new Date();
-    const currentDate = now.toISOString().slice(0, 10);
-    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const currentDate = getTodayIsoIst();
+    const currentTime = getNowTimeIst();
 
     try {
       const res = await authFetch('/api/ai/plan', {
@@ -316,7 +316,7 @@ export const AiPlannerView: React.FC = () => {
                       <ul className="divide-y divide-stone-100 dark:divide-stone-800 text-xs">
                         {m.proposedSchedule!.proposedSkippedMeals!.map((sk, idx) => (
                           <li key={idx} className="py-1.5 flex items-center justify-between gap-2 text-stone-600 dark:text-stone-400">
-                            <span className="capitalize">{sk.mealType.replace('_', ' ')} ({sk.date})</span>
+                            <span className="capitalize">{sk.mealType.replace('_', ' ')} ({formatDate(sk.date)})</span>
                             <span>Reason: {sk.reason.replace('_', ' ')}</span>
                           </li>
                         ))}

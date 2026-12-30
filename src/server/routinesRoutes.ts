@@ -28,6 +28,7 @@ import {
 } from '../db/seedResources.ts';
 import { requireAuth, type AuthRequest } from '../middleware/auth.ts';
 import { awardXp, evaluateAchievements } from './achievements.ts';
+import { formatDate } from '../lib/dateTimeFormat.ts';
 
 const router = Router();
 router.use(requireAuth);
@@ -649,7 +650,7 @@ router.post('/log', async (req: AuthRequest, res) => {
         userId: uid,
         domain,
         feedbackType: 'irritation',
-        message: `You reported irritation during your ${domain} routine on ${date}.`,
+        message: `You reported irritation during your ${domain} routine on ${formatDate(date)}.`,
         suggestionText: `Pause newly added or irritating products and keep your routine simple (gentle cleanse + moisturizer). If irritation persists, consult a dermatologist.`,
         proposedChange: { action: 'switch_to_minimum_mode', domain },
         status: 'pending',

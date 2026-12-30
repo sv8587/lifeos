@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Check, FileUp, Plus, Trash2, X } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
+import { formatDate, getTodayIsoIst } from '../../lib/dateTimeFormat';
+import { DateInput } from '../ui/DateTimeInputs';
 import { useAppStore } from '../../store/useAppStore';
 import { MEAL_META, WEEKDAYS, type MealType, type MessMenu, type MessMenuItem } from './utils';
 
@@ -45,7 +47,7 @@ export const MessMenuManager: React.FC<Props> = ({ menus, menuItems, activeMenuI
   const [extractNote, setExtractNote] = useState<string | null>(null);
   const [draftItems, setDraftItems] = useState<DraftItem[] | null>(null);
   const [draftName, setDraftName] = useState('');
-  const [draftStart, setDraftStart] = useState(new Date().toISOString().slice(0, 10));
+  const [draftStart, setDraftStart] = useState(getTodayIsoIst());
   const [draftEnd, setDraftEnd] = useState('');
   const [draftRecurring, setDraftRecurring] = useState(true);
   const [replaceActive, setReplaceActive] = useState(true);
@@ -54,7 +56,7 @@ export const MessMenuManager: React.FC<Props> = ({ menus, menuItems, activeMenuI
   // Manual new menu state
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [newMenuName, setNewMenuName] = useState('');
-  const [newMenuStart, setNewMenuStart] = useState(new Date().toISOString().slice(0, 10));
+  const [newMenuStart, setNewMenuStart] = useState(getTodayIsoIst());
   const [newMenuEnd, setNewMenuEnd] = useState('');
   const [newMenuRecurring, setNewMenuRecurring] = useState(true);
 
@@ -355,8 +357,8 @@ export const MessMenuManager: React.FC<Props> = ({ menus, menuItems, activeMenuI
         {showNewMenu && (
           <form onSubmit={handleCreateEmptyMenu} className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 p-3">
             <input required value={newMenuName} onChange={(e) => setNewMenuName(e.target.value)} placeholder="Menu name (e.g. Spring Block A)" className="sm:col-span-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs" />
-            <input type="date" value={newMenuStart} onChange={(e) => setNewMenuStart(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num" />
-            <input type="date" value={newMenuEnd} onChange={(e) => setNewMenuEnd(e.target.value)} placeholder="End date" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num" />
+            <DateInput value={newMenuStart} onChange={setNewMenuStart} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num" />
+            <DateInput value={newMenuEnd} onChange={setNewMenuEnd} placeholder="DD-MM-YYYY (end)" className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num" />
             <button type="submit" className="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white">Create</button>
             <label className="sm:col-span-5 inline-flex items-center gap-2 text-xs text-stone-600 dark:text-stone-400">
               <input type="checkbox" checked={newMenuRecurring} onChange={(e) => setNewMenuRecurring(e.target.checked)} className="accent-brand" />
@@ -378,8 +380,8 @@ export const MessMenuManager: React.FC<Props> = ({ menus, menuItems, activeMenuI
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <input required value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder="Menu name" className="sm:col-span-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs" />
-              <input type="date" value={draftStart} onChange={(e) => setDraftStart(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num" />
-              <input type="date" value={draftEnd} onChange={(e) => setDraftEnd(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num" />
+              <DateInput value={draftStart} onChange={setDraftStart} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num" />
+              <DateInput value={draftEnd} onChange={setDraftEnd} placeholder="DD-MM-YYYY (end)" className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-mono-num" />
             </div>
 
             <div className="flex flex-wrap gap-4 text-xs text-stone-700 dark:text-stone-300">
@@ -474,7 +476,7 @@ export const MessMenuManager: React.FC<Props> = ({ menus, menuItems, activeMenuI
                 {m.name}
                 {m.isActive ? ' · Active' : ''}
                 <span className="ml-1.5 text-[10px] opacity-70 font-mono-num">
-                  ({m.startDate}{m.endDate ? ` → ${m.endDate}` : m.isRecurringWeekly ? ' · weekly' : ''})
+                  ({formatDate(m.startDate)}{m.endDate ? ` → ${formatDate(m.endDate)}` : m.isRecurringWeekly ? ' · weekly' : ''})
                 </span>
               </button>
             ))}
@@ -494,7 +496,7 @@ export const MessMenuManager: React.FC<Props> = ({ menus, menuItems, activeMenuI
             <div>
               <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">{currentMenu.name}</h3>
               <p className="text-xs text-stone-500 font-mono-num">
-                {currentMenu.startDate}{currentMenu.endDate ? ` to ${currentMenu.endDate}` : ''} · {currentMenu.isRecurringWeekly ? 'Repeats weekly' : 'One-time menu'}
+                {formatDate(currentMenu.startDate)}{currentMenu.endDate ? ` to ${formatDate(currentMenu.endDate)}` : ''} · {currentMenu.isRecurringWeekly ? 'Repeats weekly' : 'One-time menu'}
               </p>
             </div>
             <div className="flex items-center gap-2">

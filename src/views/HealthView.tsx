@@ -6,6 +6,8 @@ import { CycleTracker } from '../components/cycle/CycleTracker';
 import { PrivacyLockCard } from '../components/PrivacyLockGate';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
+import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
 
 interface WeightRow {
   id: string;
@@ -82,7 +84,7 @@ export const HealthView: React.FC = () => {
 
   const [wVal, setWVal] = useState('');
   const [wTarget, setWTarget] = useState('');
-  const [wDate, setWDate] = useState(new Date().toISOString().slice(0, 10));
+  const [wDate, setWDate] = useState(getTodayIsoIst());
 
   const [exType, setExType] = useState('Brisk walking');
   const [exMins, setExMins] = useState('30');
@@ -90,7 +92,7 @@ export const HealthView: React.FC = () => {
 
   const [bedTime, setBedTime] = useState(preferences?.bedTime || '23:00');
   const [wakeTime, setWakeTime] = useState(preferences?.wakeUpTime || '06:00');
-  const [sleepDate, setSleepDate] = useState(new Date().toISOString().slice(0, 10));
+  const [sleepDate, setSleepDate] = useState(getTodayIsoIst());
   const [sleepQuality, setSleepQuality] = useState('4');
 
   const loadHealth = useCallback(async () => {
@@ -103,7 +105,7 @@ export const HealthView: React.FC = () => {
   }, []);
 
   const loadNutritionSummary = useCallback(async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayIsoIst();
     const res = await authFetch(`/api/nutrition/summary?date=${today}`);
     if (!res.ok) return;
     const data = (await res.json()) as NutritionSummary;
@@ -115,7 +117,7 @@ export const HealthView: React.FC = () => {
       setCycleSummary(null);
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayIsoIst();
     const res = await authFetch(`/api/cycle/summary?date=${today}`);
     if (!res.ok) return;
     setCycleSummary(await res.json());
@@ -134,8 +136,8 @@ export const HealthView: React.FC = () => {
     loadCycleSummary();
   }, [loadHealth, loadNutritionSummary, loadCycleSummary]);
 
-  const weightChart = weightLogs.map((w) => ({ date: w.date.slice(5), kg: Number(w.weightKg) }));
-  const sleepChart = sleepLogs.slice(-14).map((s) => ({ date: s.date.slice(5), hours: Number(s.durationHours) }));
+  const weightChart = weightLogs.map((w) => ({ date: formatDate(w.date), kg: Number(w.weightKg) }));
+  const sleepChart = sleepLogs.slice(-14).map((s) => ({ date: formatDate(s.date), hours: Number(s.durationHours) }));
 
   const firstW = weightLogs[0] ? Number(weightLogs[0].weightKg) : null;
   const lastW = weightLogs.length ? Number(weightLogs[weightLogs.length - 1].weightKg) : null;
@@ -253,7 +255,7 @@ export const HealthView: React.FC = () => {
                 {sensitiveLocked
                   ? 'Unlock with your PIN to view'
                   : cycleSummary?.predictedNextPeriodStart
-                    ? `Next est. ${cycleSummary.predictedNextPeriodStart.slice(5)}`
+                    ? `Next est. ${formatDate(cycleSummary.predictedNextPeriodStart)}`
                     : 'Private tracking · Tap to open'}
               </p>
             </button>
@@ -280,7 +282,7 @@ export const HealthView: React.FC = () => {
                 {lastSleep ? `${lastSleep.durationHours} hrs` : 'Not logged'}
               </p>
               <p className="text-xs text-stone-500">
-                {lastSleep ? `Last logged ${lastSleep.date} · Quality ${lastSleep.quality ?? '—'}/5` : 'Tap to track rest consistency'}
+                {lastSleep ? `Last logged ${formatDate(lastSleep.date)} · Quality ${lastSleep.quality ?? '—'}/5` : 'Tap to track rest consistency'}
               </p>
             </button>
             <button
@@ -293,7 +295,7 @@ export const HealthView: React.FC = () => {
                 {lastWorkout ? `${lastWorkout.durationMinutes} min` : 'Not logged'}
               </p>
               <p className="text-xs text-stone-500">
-                {lastWorkout ? `${lastWorkout.exerciseType} · ${lastWorkout.date}` : 'Tap to log movement'}
+                {lastWorkout ? `${lastWorkout.exerciseType} · ${formatDate(lastWorkout.date)}` : 'Tap to log movement'}
               </p>
             </button>
           </div>
@@ -350,7 +352,7 @@ export const HealthView: React.FC = () => {
             }}
             className="grid grid-cols-1 sm:grid-cols-4 gap-2.5"
           >
-            <input required type="date" value={wDate} onChange={(e) => setWDate(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
+            <DateInput required value={wDate} onChange={setWDate} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
             <input required type="number" step="0.1" value={wVal} onChange={(e) => setWVal(e.target.value)} placeholder="Current weight (kg)" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
             <input type="number" step="0.1" value={wTarget} onChange={(e) => setWTarget(e.target.value)} placeholder="Target weight (optional)" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
             <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white">Log weight</button>
@@ -371,7 +373,7 @@ export const HealthView: React.FC = () => {
             <div className="max-h-48 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800 text-xs">
               {[...weightLogs].reverse().map((w) => (
                 <div key={w.id} className="py-1.5 flex items-center justify-between">
-                  <span className="font-mono-num text-stone-500">{w.date}</span>
+                  <span className="font-mono-num text-stone-500">{formatDate(w.date)}</span>
                   <span className="font-mono-num font-medium">{w.weightKg} kg</span>
                   <button type="button" onClick={async () => { await authFetch(`/api/health/weight/${w.id}`, { method: 'DELETE' }); loadHealth(); }} className="text-stone-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
@@ -399,7 +401,7 @@ export const HealthView: React.FC = () => {
             }}
             className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
           >
-            <input required type="date" value={sleepDate} onChange={(e) => setSleepDate(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num" />
+            <DateInput required value={sleepDate} onChange={setSleepDate} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num" />
             <select value={sleepQuality} onChange={(e) => setSleepQuality(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs">
               <option value="5">Quality: 5/5 Rested</option>
               <option value="4">Quality: 4/5 Good</option>
@@ -409,11 +411,11 @@ export const HealthView: React.FC = () => {
             </select>
             <label className="text-xs text-stone-500">
               Bedtime
-              <input type="time" value={bedTime} onChange={(e) => setBedTime(e.target.value)} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num text-xs text-stone-900 dark:text-stone-100" />
+              <TimeInput value={bedTime} onChange={setBedTime} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num text-xs text-stone-900 dark:text-stone-100" />
             </label>
             <label className="text-xs text-stone-500">
               Wake-up
-              <input type="time" value={wakeTime} onChange={(e) => setWakeTime(e.target.value)} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num text-xs text-stone-900 dark:text-stone-100" />
+              <TimeInput value={wakeTime} onChange={setWakeTime} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num text-xs text-stone-900 dark:text-stone-100" />
             </label>
             <button type="submit" className="col-span-2 sm:col-span-4 rounded-lg bg-brand py-2 text-xs font-medium text-white">Log sleep</button>
           </form>
@@ -464,7 +466,7 @@ export const HealthView: React.FC = () => {
             {fitnessLogs.length === 0 ? <p className="text-stone-400 py-3">No workouts logged yet.</p> : fitnessLogs.map((f) => (
               <li key={f.id} className="py-2 flex items-center justify-between">
                 <span><strong className="font-medium">{f.exerciseType}</strong> · {f.durationMinutes} min{f.steps ? ` · ${f.steps} steps` : ''}</span>
-                <span className="font-mono-num text-stone-400">{f.date}</span>
+                <span className="font-mono-num text-stone-400">{formatDate(f.date)}</span>
               </li>
             ))}
           </ul>

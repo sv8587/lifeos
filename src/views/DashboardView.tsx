@@ -27,6 +27,7 @@ import {
 } from 'recharts';
 import { PrivacyLockCard } from '../components/PrivacyLockGate';
 import { authFetch } from '../lib/firebase';
+import { formatDate, formatWeekdayDate, formatWeekdayShort, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { useAppStore } from '../store/useAppStore';
 import type { DashboardWidgetConfig } from '../types';
 
@@ -170,26 +171,30 @@ export const DashboardView: React.FC = () => {
   const [savingQc, setSavingQc] = useState(false);
 
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
+  const today = getTodayIsoIst(now);
   const greeting = getGreeting(now.getHours());
-  const dateLabel = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const dateLabel = formatWeekdayDate(today);
   const layoutMode = preferences?.dashboardLayoutMode || 'compact';
   const compact = layoutMode === 'compact';
 
   const loadSummary = useCallback(async () => {
-    const res = await authFetch(`/api/dashboard/summary?date=${today}`);
-    if (!res.ok) return;
-    const data = (await res.json()) as DashboardSummary;
-    setSummary(data);
-    if (data.dailyCheckIn) {
-      setIntention(data.dailyCheckIn.intention || '');
-      setCheckInMood(data.dailyCheckIn.mood || '');
-      setCheckInEnergy(data.dailyCheckIn.energyLevel ?? null);
-    }
-    if (data.cycle) {
-      setQcFlow((data.cycle.todayFlow as typeof qcFlow) || 'none');
-      setQcMood(data.cycle.todayMood || '');
-      setQcEnergy(data.cycle.todayEnergy ?? null);
+    try {
+      const res = await authFetch(`/api/dashboard/summary?date=${today}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as DashboardSummary;
+      setSummary(data);
+      if (data.dailyCheckIn) {
+        setIntention(data.dailyCheckIn.intention || '');
+        setCheckInMood(data.dailyCheckIn.mood || '');
+        setCheckInEnergy(data.dailyCheckIn.energyLevel ?? null);
+      }
+      if (data.cycle) {
+        setQcFlow((data.cycle.todayFlow as typeof qcFlow) || 'none');
+        setQcMood(data.cycle.todayMood || '');
+        setQcEnergy(data.cycle.todayEnergy ?? null);
+      }
+    } catch {
+      // Fail quietly during transient network/restart hiccups; dashboard keeps hydrated state
     }
   }, [today]);
 
@@ -298,9 +303,9 @@ export const DashboardView: React.FC = () => {
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      const iso = d.toISOString().slice(0, 10);
+      const iso = getTodayIsoIst(d);
       const mins = focusSessions.filter((s) => s.date === iso).reduce((sum, s) => sum + s.durationMinutes, 0);
-      days.push({ day: d.toLocaleDateString('en-IN', { weekday: 'short' }), minutes: mins });
+      days.push({ day: formatWeekdayShort(iso), minutes: mins });
     }
     return days;
   }, [focusSessions]);
@@ -404,7 +409,7 @@ export const DashboardView: React.FC = () => {
           <p className="text-xs text-stone-500 dark:text-stone-400">
             {dateLabel}
             <span className="mx-1.5" aria-hidden="true">·</span>
-            Semester 4 starts {preferences?.collegeStartDate || '2027-01-07'}
+            Semester 4 starts {formatDate(preferences?.collegeStartDate || '2027-01-07')}
           </p>
           <h1 className="mt-0.5 text-2xl sm:text-3xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">
             {greeting}, {profile?.displayName || 'Student'}
@@ -661,7 +666,7 @@ export const DashboardView: React.FC = () => {
                           : cycle?.periodStatus === 'predicted_period'
                             ? 'Est. period'
                             : cycle?.predictedNextPeriodStart
-                              ? `Next est. ${cycle.predictedNextPeriodStart.slice(5)}`
+                              ? `Next est. ${formatDate(cycle.predictedNextPeriodStart)}`
                               : 'No prediction'}
                       </span>
                     </div>
@@ -735,7 +740,7 @@ export const DashboardView: React.FC = () => {
                               </p>
                               <p className="text-[11px] text-stone-500">
                                 {t.priority}
-                                {t.deadline ? ` · Due ${t.deadline}` : ''}
+                                {t.deadline ? ` · Due ${formatDate(t.deadline)}` : ''}
                                 {t.estimatedMinutes ? ` · ~${t.estimatedMinutes}m` : ''}
                               </p>
                             </div>
@@ -1017,7 +1022,7 @@ export const DashboardView: React.FC = () => {
                   </div>
                   {latestJournal ? (
                     <div className="space-y-1">
-                      <p className="text-xs text-stone-500 font-mono-num">{latestJournal.date} · {latestJournal.mood || 'Reflection'}</p>
+                      <p className="text-xs text-stone-500 font-mono-num">{formatDate(latestJournal.date)} · {latestJournal.mood || 'Reflection'}</p>
                       <p className="text-xs text-stone-700 dark:text-stone-300 line-clamp-2">
                         {latestJournal.highlights || latestJournal.content || 'Recent reflection saved privately.'}
                       </p>
@@ -1063,7 +1068,7 @@ export const DashboardView: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold">Quick cycle check-in</h3>
-                <p className="text-[11px] text-stone-500 font-mono-num">{today}</p>
+                <p className="text-[11px] text-stone-500 font-mono-num">{formatDate(today)}</p>
               </div>
               <button type="button" onClick={() => setQuickCycleOpen(false)} className="text-stone-400 hover:text-stone-700">
                 <X className="h-4 w-4" />

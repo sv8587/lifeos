@@ -9,6 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
+import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { DateInput } from '../components/ui/DateTimeInputs';
 import { useAppStore } from '../store/useAppStore';
 import type { Task } from '../types';
 
@@ -63,7 +65,7 @@ export const TasksView: React.FC = () => {
     'Interview Preparation',
   ];
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayIsoIst();
   const overdueTasks = useMemo(
     () =>
       tasks.filter(
@@ -302,7 +304,7 @@ export const TasksView: React.FC = () => {
                         {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                       </select>
                     </td>
-                    <td className="py-3 px-3 text-right font-mono-num text-xs text-stone-500">{t.deadline || '—'}</td>
+                    <td className="py-3 px-3 text-right font-mono-num text-xs text-stone-500">{t.deadline ? formatDate(t.deadline) : '—'}</td>
                     <td className="py-3 px-3 text-right font-mono-num text-xs text-stone-500">
                       {t.estimatedMinutes ? `${t.isEstimate ? '~' : ''}${t.estimatedMinutes}m` : '—'}
                     </td>
@@ -341,7 +343,7 @@ export const TasksView: React.FC = () => {
                     <p className="text-sm font-medium text-stone-900 dark:text-stone-100">{t.title}</p>
                     <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
                       {t.category} · {t.priority}
-                      {t.deadline ? ` · ${t.deadline}` : ''}
+                      {t.deadline ? ` · ${formatDate(t.deadline)}` : ''}
                     </p>
                   </div>
                 ))}
@@ -385,7 +387,7 @@ export const TasksView: React.FC = () => {
               </label>
               <label className="block text-xs">
                 <span className="text-stone-500">Deadline</span>
-                <input type="date" value={editing.deadline || ''} onChange={(e) => setEditing({ ...editing, deadline: e.target.value || null })} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100" />
+                <DateInput value={editing.deadline || ''} onChange={(iso) => setEditing({ ...editing, deadline: iso || null })} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100" />
               </label>
               <label className="block text-xs">
                 <span className="text-stone-500">Estimated minutes</span>
@@ -450,13 +452,13 @@ export const TasksView: React.FC = () => {
               {overdueTasks.map((t) => (
                 <li key={t.id} className="py-1.5 flex justify-between gap-2">
                   <span className="truncate">{t.title}</span>
-                  <span className="font-mono-num text-stone-400 shrink-0">{t.deadline}</span>
+                  <span className="font-mono-num text-stone-400 shrink-0">{formatDate(t.deadline)}</span>
                 </li>
               ))}
             </ul>
             <label className="block text-xs">
               <span className="text-stone-500">New date if rescheduling</span>
-              <input type="date" value={carryDate} onChange={(e) => setCarryDate(e.target.value)} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
+              <DateInput value={carryDate} onChange={setCarryDate} className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
             </label>
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setCarryOpen(false)} className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs">Close</button>

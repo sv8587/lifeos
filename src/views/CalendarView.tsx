@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { addDays, endOfMonth, format, startOfMonth, startOfWeek } from 'date-fns';
 import { Check, ChevronLeft, ChevronRight, Plus, Trash2, Upload, X } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
+import { formatDate, formatMonthYear, formatWeekdayDate, formatWeekdayShort, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
 import { useAppStore } from '../store/useAppStore';
 import type { CalendarEvent } from '../types';
 
@@ -28,7 +30,7 @@ export const CalendarView: React.FC = () => {
   const [cursor, setCursor] = useState(new Date());
   const [modalOpen, setModalOpen] = useState(false);
   const [draft, setDraft] = useState<Partial<CalendarEvent>>({
-    date: new Date().toISOString().slice(0, 10),
+    date: getTodayIsoIst(),
     startTime: '18:00',
     endTime: '19:00',
     eventType: 'flexible',
@@ -162,7 +164,7 @@ export const CalendarView: React.FC = () => {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Calendar</h1>
           <p className="text-sm text-stone-600 dark:text-stone-400">
-            {format(cursor, 'MMMM yyyy')} · Semester 4 starts {preferences?.collegeStartDate || '2027-01-07'}
+            {formatMonthYear(cursorIso)} · Semester 4 starts {formatDate(preferences?.collegeStartDate || '2027-01-07')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -219,7 +221,7 @@ export const CalendarView: React.FC = () => {
       {/* Calendar content */}
       {view === 'day' && (
         <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
-          <h2 className="text-sm font-semibold mb-4">{format(cursor, 'EEEE, d MMMM yyyy')}</h2>
+          <h2 className="text-sm font-semibold mb-4">{formatWeekdayDate(cursorIso)}</h2>
           {eventsOnDate(cursorIso).length === 0 ? (
             <p className="text-sm text-stone-500 py-8 text-center">No events on this day.</p>
           ) : (
@@ -257,7 +259,7 @@ export const CalendarView: React.FC = () => {
             return (
               <div key={iso} className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 min-h-[160px] flex flex-col">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-stone-500">{format(d, 'EEE')}</span>
+                  <span className="text-xs text-stone-500">{formatWeekdayShort(iso)}</span>
                   <span className={`font-mono-num text-xs font-semibold px-1.5 py-0.5 rounded ${isToday ? 'bg-brand text-white' : 'text-stone-800 dark:text-stone-200'}`}>
                     {format(d, 'd')}
                   </span>
@@ -323,7 +325,7 @@ export const CalendarView: React.FC = () => {
               {events.map((ev) => (
                 <li key={ev.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
                   <div className="flex items-center gap-4 min-w-0">
-                    <span className="font-mono-num text-xs text-stone-500 w-24 shrink-0">{ev.date}</span>
+                    <span className="font-mono-num text-xs text-stone-500 w-24 shrink-0">{formatDate(ev.date)}</span>
                     <span className="font-mono-num text-xs text-stone-500 w-24 shrink-0">{ev.startTime}–{ev.endTime}</span>
                     <span className="font-medium text-stone-900 dark:text-stone-100 truncate">{ev.title}</span>
                   </div>
@@ -345,9 +347,9 @@ export const CalendarView: React.FC = () => {
             </div>
             <input required placeholder="Event title" value={draft.title || ''} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm" />
             <div className="grid grid-cols-3 gap-2">
-              <input required type="date" value={draft.date || ''} onChange={(e) => setDraft({ ...draft, date: e.target.value })} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
-              <input required type="time" value={draft.startTime || ''} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
-              <input required type="time" value={draft.endTime || ''} onChange={(e) => setDraft({ ...draft, endTime: e.target.value })} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
+              <DateInput required value={draft.date || ''} onChange={(iso) => setDraft({ ...draft, date: iso })} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
+              <TimeInput required value={draft.startTime || ''} onChange={(val) => setDraft({ ...draft, startTime: val })} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
+              <TimeInput required value={draft.endTime || ''} onChange={(val) => setDraft({ ...draft, endTime: val })} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <select value={draft.eventType || 'flexible'} onChange={(e) => setDraft({ ...draft, eventType: e.target.value as CalendarEvent['eventType'] })} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs">
@@ -393,7 +395,7 @@ export const CalendarView: React.FC = () => {
               </label>
               <label className="text-xs flex items-center gap-2 text-stone-600 dark:text-stone-400">
                 Start date:
-                <input type="date" value={importStartDate} onChange={(e) => setImportStartDate(e.target.value)} className="rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1 font-mono-num text-xs" />
+                <DateInput value={importStartDate} onChange={setImportStartDate} className="w-32 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1 font-mono-num text-xs" />
               </label>
             </div>
 

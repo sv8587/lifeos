@@ -20,6 +20,8 @@ import { useAppStore } from '../../store/useAppStore';
 import type { SupportedLanguage } from '../../lib/languageCurriculum';
 import { FrenchDashboard } from './FrenchDashboard';
 import type { LanguageWorkspaceResponse, LessonProgressRecord } from './types';
+import { formatDate, getTodayIsoIst } from '../../lib/dateTimeFormat';
+import { DateInput } from '../ui/DateTimeInputs';
 
 type TabId = 'overview' | 'roadmap' | 'vocabulary' | 'duolingo' | 'resources' | 'tutor';
 type TutorMode = 'explain' | 'exercise' | 'correct' | 'quiz' | 'conversation' | 'pronunciation' | 'translation';
@@ -53,6 +55,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
   const pushToast = useAppStore((s) => s.pushToast);
   const [data, setData] = useState<LanguageWorkspaceResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>('overview');
 
   // Settings draft
@@ -62,7 +65,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
   const [priorityDraft, setPriorityDraft] = useState('normal');
 
   // Practice form
-  const [pracDate, setPracDate] = useState(new Date().toISOString().slice(0, 10));
+  const [pracDate, setPracDate] = useState(getTodayIsoIst());
   const [pracSkill, setPracSkill] = useState('vocabulary');
   const [pracDuration, setPracDuration] = useState('20');
   const [pracScore, setPracScore] = useState('');
@@ -97,7 +100,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
   const [duoUsername, setDuoUsername] = useState('');
   const [duoProfileUrl, setDuoProfileUrl] = useState('');
   const [duoUnit, setDuoUnit] = useState('');
-  const [duoLogDate, setDuoLogDate] = useState(new Date().toISOString().slice(0, 10));
+  const [duoLogDate, setDuoLogDate] = useState(getTodayIsoIst());
   const [duoLogMins, setDuoLogMins] = useState('15');
   const [duoLogXp, setDuoLogXp] = useState('');
   const [duoLogLessons, setDuoLogLessons] = useState('1');
@@ -123,10 +126,11 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
 
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await authFetch(`/api/language-hub/workspace/${encodeURIComponent(language)}`);
       if (!res.ok) {
-        pushToast(`Could not load ${language} workspace.`, 'error');
+        setLoadError(`Could not load ${language} workspace.`);
         return;
       }
       const json = (await res.json()) as LanguageWorkspaceResponse;
@@ -143,10 +147,12 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
         const firstCode = json.curriculum.levels[0]?.code;
         return firstCode ? { [firstCode]: true } : {};
       });
+    } catch {
+      setLoadError(`Connection hiccup loading ${language}. Please try again.`);
     } finally {
       setLoading(false);
     }
-  }, [language, pushToast]);
+  }, [language]);
 
   useEffect(() => {
     setExpandedLevels({});
@@ -167,7 +173,21 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
       </div>
     );
   }
-  if (!data) return null;
+  if (!data) {
+    return (
+      <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-8 text-center space-y-3">
+        <p className="text-sm text-stone-500">{loadError || `Unable to load ${language} workspace.`}</p>
+        <div className="flex items-center justify-center gap-2">
+          <button type="button" onClick={loadWorkspace} className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white">
+            Try again
+          </button>
+          <button type="button" onClick={onBack} className="rounded-lg border border-stone-200 dark:border-stone-700 px-4 py-2 text-xs text-stone-600 dark:text-stone-300">
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const tabs: Array<{ id: TabId; label: string }> = [
     { id: 'overview', label: 'Overview & Log' },
@@ -616,11 +636,10 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
             >
               <h3 className="text-sm font-semibold">Log practice session</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                <input
-                  type="date"
+                <DateInput
                   value={pracDate}
-                  onChange={(e) => setPracDate(e.target.value)}
-                  className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num"
+                  onChange={setPracDate}
+                  className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num"
                 />
                 <select
                   value={pracSkill}
@@ -679,11 +698,10 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
                   className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2"
                 />
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="date"
+                  <DateInput
                     value={msDate}
-                    onChange={(e) => setMsDate(e.target.value)}
-                    className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-1.5 font-mono-num"
+                    onChange={setMsDate}
+                    className="w-36 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-1.5 font-mono-num"
                   />
                   <label className="inline-flex items-center gap-1.5 text-stone-600 dark:text-stone-400">
                     <input type="checkbox" checked={msCalendar} onChange={(e) => setMsCalendar(e.target.checked)} />
@@ -718,7 +736,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
                       <span className={m.completed ? 'line-through text-stone-400' : 'text-stone-800 dark:text-stone-200'}>
                         {m.title}
                       </span>
-                      {m.targetDate && <span className="ml-auto font-mono-num text-[11px] text-stone-400">{m.targetDate}</span>}
+                      {m.targetDate && <span className="ml-auto font-mono-num text-[11px] text-stone-400">{formatDate(m.targetDate)}</span>}
                       <button
                         type="button"
                         onClick={async () => {
@@ -785,7 +803,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
                     <li key={q.id} className="py-2 flex items-center justify-between gap-2">
                       <div>
                         <p className="font-medium text-stone-800 dark:text-stone-200">{q.topic}</p>
-                        <p className="text-[11px] text-stone-500">{q.attemptedDate} · {q.skill}</p>
+                        <p className="text-[11px] text-stone-500">{formatDate(q.attemptedDate)} · {q.skill}</p>
                       </div>
                       <div className="flex items-center gap-2 font-mono-num">
                         <span>{q.score}/{q.maxScore}</span>
@@ -819,7 +837,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
                         {p.skill} <span className="font-mono-num text-stone-500 font-normal">· {p.durationMinutes} min</span>
                       </p>
                       <p className="text-[11px] text-stone-500">
-                        {p.date}{p.score ? ` · Score: ${p.score}` : ''}{p.notes ? ` · ${p.notes}` : ''}
+                        {formatDate(p.date)}{p.score ? ` · Score: ${p.score}` : ''}{p.notes ? ` · ${p.notes}` : ''}
                       </p>
                     </div>
                     <button
@@ -1112,7 +1130,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="font-mono-num text-[10px] text-stone-400">
-                          {card.isMastered ? 'Mastered' : `Next: ${card.nextReviewDate}`}
+                          {card.isMastered ? 'Mastered' : `Next: ${formatDate(card.nextReviewDate)}`}
                         </span>
                         <button
                           type="button"
@@ -1212,7 +1230,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
             >
               <h3 className="text-sm font-semibold">Log Duolingo {language} session (manual)</h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <input type="date" value={duoLogDate} onChange={(e) => setDuoLogDate(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num" />
+                <DateInput value={duoLogDate} onChange={setDuoLogDate} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num" />
                 <input type="number" min={1} max={360} value={duoLogMins} onChange={(e) => setDuoLogMins(e.target.value)} placeholder="Minutes" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num" />
                 <input type="number" min={0} value={duoLogXp} onChange={(e) => setDuoLogXp(e.target.value)} placeholder="XP earned" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num" />
                 <input type="number" min={0} value={duoLogLessons} onChange={(e) => setDuoLogLessons(e.target.value)} placeholder="Lessons" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 font-mono-num" />
@@ -1243,7 +1261,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
             <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
               <p className="text-[11px] text-stone-500">Time logged</p>
               <p className="font-mono-num text-xl font-semibold mt-0.5">{data.duolingoStats.totalMinutes} min</p>
-              <p className="text-[10px] text-stone-400">Last: {data.duolingoStats.lastLogDate || '—'}</p>
+              <p className="text-[10px] text-stone-400">Last: {data.duolingoStats.lastLogDate ? formatDate(data.duolingoStats.lastLogDate) : '—'}</p>
             </div>
             <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
               <p className="text-[11px] text-stone-500">Duolingo Score</p>
@@ -1266,7 +1284,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
                         <span className="font-normal text-stone-400">· {l.dataSource === 'user_import' ? 'User import' : 'Manual log'}</span>
                       </p>
                       <p className="text-[11px] text-stone-500">
-                        {l.practiceDate} · {l.durationMinutes} min · {l.xpEarned} XP
+                        {formatDate(l.practiceDate)} · {l.durationMinutes} min · {l.xpEarned} XP
                         {l.duolingoScore !== null ? ` · Score ${l.duolingoScore}` : ''}
                       </p>
                     </div>

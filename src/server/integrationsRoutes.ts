@@ -26,6 +26,7 @@ import {
   sanitizeHttpUrl,
   verifyGitHubSignature,
 } from './cryptoHelpers.ts';
+import { formatTime } from '../lib/dateTimeFormat.ts';
 
 const router = Router();
 const genId = (p: string) => `${p}_${crypto.randomUUID().slice(0, 12)}`;
@@ -58,7 +59,7 @@ async function githubFetch(url: string, token: string): Promise<{ ok: boolean; s
       data: null,
       remaining: 0,
       resetAt,
-      error: `GitHub rate limit reached. Try again after ${resetAt ? new Date(resetAt).toLocaleTimeString() : 'a short wait'}.`,
+      error: `GitHub rate limit reached. Try again after ${resetAt ? formatTime(resetAt) : 'a short wait'}.`,
     };
   }
   if (!res.ok) {

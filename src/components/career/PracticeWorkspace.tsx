@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ExternalLink, Trash2, Upload } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
+import { formatDate } from '../../lib/dateTimeFormat';
+import { DateInput } from '../ui/DateTimeInputs';
 import { useAppStore } from '../../store/useAppStore';
 
 export interface PracticeSessionItem {
@@ -161,7 +163,7 @@ export const PracticeWorkspace: React.FC<Props> = ({ tracks, sessions, trackStat
             <option value="solved">Solved</option><option value="completed">Completed</option><option value="attempted">Attempted</option><option value="needs_revision">Needs revision</option>
           </select>
           <input type="number" min="1" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="Min" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num" />
-          <input type="date" value={revisit} onChange={(e) => setRevisit(e.target.value)} title="Revisit date" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
+          <DateInput value={revisit} onChange={setRevisit} title="Revisit date" className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
           <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white">Log session</button>
         </div>
         <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Direct problem / lab URL (optional)" className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
@@ -219,7 +221,7 @@ export const PracticeWorkspace: React.FC<Props> = ({ tracks, sessions, trackStat
                     </select>
                   </td>
                   <td className="p-3 text-right font-mono-num">{s.durationMinutes}m</td>
-                  <td className="p-3 text-right font-mono-num text-stone-500">{s.date}</td>
+                  <td className="p-3 text-right font-mono-num text-stone-500">{formatDate(s.date)}</td>
                   <td className="p-3 text-right">
                     <button
                       type="button"

@@ -14,6 +14,7 @@ import { PWAInstallButton } from '../components/ShellComponents';
 import { authFetch, logOut } from '../lib/firebase';
 import { requestBrowserNotificationPermission, sendLocalNotification } from '../lib/pwa';
 import { useAppStore } from '../store/useAppStore';
+import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
 
 const PALETTES = [
   { name: 'Calm Teal', primary: '#0f766e', secondary: '#334155', accent: '#d97706', bg: '#fafaf9' },
@@ -81,7 +82,6 @@ export const SettingsView: React.FC = () => {
   const [workStyle, setWorkStyle] = useState(preferences?.preferredWorkStyle || 'night_owl');
   const [collegeStartDate, setCollegeStartDate] = useState(preferences?.collegeStartDate || '2027-01-07');
   const [timezone, setTimezone] = useState(preferences?.timezone || 'Asia/Kolkata');
-  const [timeFormat, setTimeFormat] = useState<'12h' | '24h'>(preferences?.timeFormat || '12h');
   const [weekStart, setWeekStart] = useState<'monday' | 'sunday'>(preferences?.weekStart || 'monday');
   const [aiMode, setAiMode] = useState<'adaptive' | 'supportive' | 'direct'>(preferences?.aiPersonalityMode || 'adaptive');
 
@@ -127,7 +127,7 @@ export const SettingsView: React.FC = () => {
       preferredWorkStyle: workStyle,
       collegeStartDate,
       timezone: timezone.trim() || 'Asia/Kolkata',
-      timeFormat,
+      timeFormat: '24h',
       weekStart,
       aiPersonalityMode: aiMode,
     });
@@ -520,19 +520,17 @@ export const SettingsView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <label className="block">
             <span className="text-xs text-stone-600 dark:text-stone-400">Wake-up target</span>
-            <input
-              type="time"
+            <TimeInput
               value={wakeUpTime}
-              onChange={(e) => setWakeUpTime(e.target.value)}
+              onChange={setWakeUpTime}
               className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm font-mono-num text-stone-900 dark:text-stone-100"
             />
           </label>
           <label className="block">
             <span className="text-xs text-stone-600 dark:text-stone-400">Bedtime target</span>
-            <input
-              type="time"
+            <TimeInput
               value={bedTime}
-              onChange={(e) => setBedTime(e.target.value)}
+              onChange={setBedTime}
               className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm font-mono-num text-stone-900 dark:text-stone-100"
             />
           </label>
@@ -586,10 +584,9 @@ export const SettingsView: React.FC = () => {
           </label>
           <label className="block">
             <span className="text-xs text-stone-600 dark:text-stone-400">Semester 4 start date</span>
-            <input
-              type="date"
+            <DateInput
               value={collegeStartDate}
-              onChange={(e) => setCollegeStartDate(e.target.value)}
+              onChange={setCollegeStartDate}
               className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm font-mono-num text-stone-900 dark:text-stone-100"
             />
           </label>
@@ -602,17 +599,12 @@ export const SettingsView: React.FC = () => {
             />
           </label>
           <div className="grid grid-cols-2 gap-2">
-            <label className="block">
+            <div className="block">
               <span className="text-xs text-stone-600 dark:text-stone-400">Clock</span>
-              <select
-                value={timeFormat}
-                onChange={(e) => setTimeFormat(e.target.value === '24h' ? '24h' : '12h')}
-                className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-sm text-stone-900 dark:text-stone-100"
-              >
-                <option value="12h">12-hour</option>
-                <option value="24h">24-hour</option>
-              </select>
-            </label>
+              <div className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-900 px-2.5 py-2 text-sm font-mono-num text-stone-700 dark:text-stone-300">
+                24-hour (HH:mm)
+              </div>
+            </div>
             <label className="block">
               <span className="text-xs text-stone-600 dark:text-stone-400">Week start</span>
               <select
@@ -679,19 +671,17 @@ export const SettingsView: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <label className="block">
             <span className="text-xs text-stone-600 dark:text-stone-400">Quiet start</span>
-            <input
-              type="time"
+            <TimeInput
               value={quietStart}
-              onChange={(e) => setQuietStart(e.target.value)}
+              onChange={setQuietStart}
               className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-1.5 text-sm font-mono-num text-stone-900 dark:text-stone-100"
             />
           </label>
           <label className="block">
             <span className="text-xs text-stone-600 dark:text-stone-400">Quiet end</span>
-            <input
-              type="time"
+            <TimeInput
               value={quietEnd}
-              onChange={(e) => setQuietEnd(e.target.value)}
+              onChange={setQuietEnd}
               className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-1.5 text-sm font-mono-num text-stone-900 dark:text-stone-100"
             />
           </label>

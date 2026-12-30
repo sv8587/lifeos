@@ -3,6 +3,8 @@ import { Check, Trash2 } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import { useAppStore } from '../../store/useAppStore';
 import { DuolingoCard, type DuolingoIntegration } from '../integrations/DuolingoCard';
+import { formatDate, getTodayIsoIst } from '../../lib/dateTimeFormat';
+import { DateInput } from '../ui/DateTimeInputs';
 
 interface FrenchActivityLog {
   id: string;
@@ -61,14 +63,18 @@ export const FrenchDashboard: React.FC<{ onDataChanged?: () => void }> = ({ onDa
   const [topic, setTopic] = useState('');
   const [duration, setDuration] = useState('15');
   const [mastery, setMastery] = useState<'understood' | 'needs_revision' | 'difficult'>('understood');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(getTodayIsoIst());
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const res = await authFetch('/api/languages/french/dashboard');
-    if (res.ok) {
-      setData(await res.json());
+    try {
+      const res = await authFetch('/api/languages/french/dashboard');
+      if (res.ok) {
+        setData(await res.json());
+      }
+    } catch {
+      // Fail quietly; parent workspace shows status if unreachable
     }
   };
 
@@ -229,11 +235,10 @@ export const FrenchDashboard: React.FC<{ onDataChanged?: () => void }> = ({ onDa
           />
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <input
-            type="date"
+          <DateInput
             value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num"
+            onChange={setDate}
+            className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs font-mono-num"
           />
           <input
             type="number"
@@ -280,7 +285,7 @@ export const FrenchDashboard: React.FC<{ onDataChanged?: () => void }> = ({ onDa
                     {l.topic} <span className="text-stone-400 font-normal">· {l.source === 'duolingo' ? 'Duolingo' : 'Other'}</span>
                   </p>
                   <p className="text-[11px] text-stone-500">
-                    {l.date} · {l.durationMinutes} min · {l.activityType.replace('_', ' ')}
+                    {formatDate(l.date)} · {l.durationMinutes} min · {l.activityType.replace('_', ' ')}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

@@ -19,6 +19,8 @@ import {
 import { authFetch } from '../../lib/firebase';
 import { useAppStore } from '../../store/useAppStore';
 import { SafeMarkdown } from './SafeMarkdown';
+import { formatDate, formatDateTime } from '../../lib/dateTimeFormat';
+import { DateInput } from '../ui/DateTimeInputs';
 
 type TabId = 'overview' | 'commits' | 'pending' | 'completed' | 'roadmap';
 type RoadmapStatus = 'planned' | 'in_progress' | 'blocked' | 'completed';
@@ -451,7 +453,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
             )}
             {data?.repository.lastSyncedAt && (
               <p className="text-[11px] text-stone-400 mt-1 font-mono-num">
-                Last synced: {new Date(data.repository.lastSyncedAt).toLocaleString()} · branch: {data.repository.defaultBranch}
+                Last synced: {formatDateTime(data.repository.lastSyncedAt)} · branch: {data.repository.defaultBranch}
               </p>
             )}
           </div>
@@ -566,7 +568,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                     <div className="flex items-center gap-2">
                       {data.readme.updatedAt && (
                         <span className="text-[10px] text-stone-400 font-mono-num">
-                          Cached {new Date(data.readme.updatedAt).toLocaleDateString()}
+                          Cached {formatDate(data.readme.updatedAt)}
                         </span>
                       )}
                       <button
@@ -649,7 +651,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
                               <span>{c.author || c.metadata?.authorLogin || 'Unknown author'}</span>
                               <span>·</span>
-                              <span className="font-mono-num">{new Date(c.occurredAt).toLocaleString()}</span>
+                              <span className="font-mono-num">{formatDateTime(c.occurredAt)}</span>
                             </div>
                           </div>
                           <a
@@ -717,7 +719,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                                 <span key={lb} className="rounded bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5">{lb}</span>
                               ))}
                               {i.githubUpdatedAt && (
-                                <span className="font-mono-num">Updated {new Date(i.githubUpdatedAt).toLocaleDateString()}</span>
+                                <span className="font-mono-num">Updated {formatDate(i.githubUpdatedAt)}</span>
                               )}
                             </div>
                           </div>
@@ -768,7 +770,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                             </p>
                             <p className="text-[10px] text-stone-500">
                               {p.author} · {p.headRef} → {p.baseRef}
-                              {p.githubUpdatedAt ? ` · Updated ${new Date(p.githubUpdatedAt).toLocaleDateString()}` : ''}
+                              {p.githubUpdatedAt ? ` · Updated ${formatDate(p.githubUpdatedAt)}` : ''}
                             </p>
                           </div>
                           <ExternalLink className="h-3.5 w-3.5 text-stone-400 shrink-0 mt-0.5" />
@@ -804,7 +806,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                         <li key={t.id} className="py-2 flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <p className="font-medium truncate">{t.title}</p>
-                            {t.dueDate && <p className="text-[10px] text-stone-400 font-mono-num">Due {t.dueDate}</p>}
+                            {t.dueDate && <p className="text-[10px] text-stone-400 font-mono-num">Due {formatDate(t.dueDate)}</p>}
                           </div>
                           <span className={`text-[10px] rounded border px-2 py-0.5 shrink-0 ${STATUS_STYLES[t.status]}`}>
                             {STATUS_LABELS[t.status]}
@@ -851,7 +853,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                             </p>
                             <p className="text-[10px] text-stone-500 mt-0.5">
                               {p.author}
-                              {p.mergedAt ? ` · Merged ${new Date(p.mergedAt).toLocaleString()}` : ''}
+                              {p.mergedAt ? ` · Merged ${formatDateTime(p.mergedAt)}` : ''}
                             </p>
                           </a>
                           <ExternalLink className="h-3.5 w-3.5 text-stone-400 shrink-0 mt-0.5" />
@@ -884,7 +886,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                             {r.title}
                             <ExternalLink className="h-3 w-3 text-stone-400" />
                           </a>
-                          <span className="font-mono-num text-[10px] text-stone-400">{new Date(r.occurredAt).toLocaleDateString()}</span>
+                          <span className="font-mono-num text-[10px] text-stone-400">{formatDate(r.occurredAt)}</span>
                         </li>
                       ))}
                     </ul>
@@ -954,11 +956,10 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                       placeholder="Short goal / notes"
                       className="sm:col-span-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-1.5 text-xs"
                     />
-                    <input
-                      type="date"
+                    <DateInput
                       value={msDue}
-                      onChange={(e) => setMsDue(e.target.value)}
-                      className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1.5 text-xs font-mono-num"
+                      onChange={setMsDue}
+                      className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-1.5 text-xs font-mono-num"
                     />
                     <button type="submit" className="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white">
                       Add
@@ -976,7 +977,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                               <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">{m.title}</p>
                               {m.description && <p className="text-[11px] text-stone-500 mt-0.5">{m.description}</p>}
                               <p className="text-[10px] text-stone-400 mt-0.5 font-mono-num">
-                                {m.dueDate ? `Due ${m.dueDate}` : 'No deadline'} ·{' '}
+                                {m.dueDate ? `Due ${formatDate(m.dueDate)}` : 'No deadline'} ·{' '}
                                 {m.totalTasks > 0
                                   ? `${m.completedTasks}/${m.totalTasks} tasks completed (${m.progressPercent}%)`
                                   : 'No tasks linked yet'}
@@ -1068,7 +1069,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                           <option key={p.prNumber} value={p.prNumber}>PR #{p.prNumber} {p.title.slice(0, 40)}</option>
                         ))}
                       </select>
-                      <input type="date" value={tDue} onChange={(e) => setTDue(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 py-1.5 text-xs font-mono-num" />
+                      <DateInput value={tDue} onChange={setTDue} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 py-1.5 text-xs font-mono-num" />
                       <button type="submit" className="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white">Add task</button>
                     </div>
                   </form>
@@ -1116,7 +1117,7 @@ export const RepoDetailDrawer: React.FC<Props> = ({ repoId, onClose, onSynced })
                               <div className="flex flex-wrap items-center gap-2 text-[10px] text-stone-500">
                                 <span className="capitalize">{t.priority} priority</span>
                                 {ms && <span>· Milestone: {ms.title}</span>}
-                                {t.dueDate && <span className="font-mono-num">· Due {t.dueDate}</span>}
+                                {t.dueDate && <span className="font-mono-num">· Due {formatDate(t.dueDate)}</span>}
                                 {t.linkedIssueNumber && (
                                   <a
                                     href={t.linkedExternalUrl || `${data.repository.url}/issues/${t.linkedIssueNumber}`}

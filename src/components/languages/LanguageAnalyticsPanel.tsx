@@ -14,6 +14,7 @@ import {
 import { AlertCircle, CheckCircle2, RefreshCw, Target } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import type { SupportedLanguage } from '../../lib/languageCurriculum';
+import { formatDate } from '../../lib/dateTimeFormat';
 
 type RangeKey = '7d' | '30d' | '90d' | '365d';
 
@@ -59,14 +60,21 @@ export const LanguageAnalyticsPanel: React.FC<{ onOpenLanguage: (lang: Supported
   const [range, setRange] = useState<RangeKey>('30d');
   const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setError(null);
     authFetch(`/api/language-hub/analytics?range=${range}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (active && json) setData(json);
+        if (!active) return;
+        if (json) setData(json);
+        else setError('Could not load language analytics.');
+      })
+      .catch(() => {
+        if (active) setError('Network hiccup loading analytics. Please switch tabs or refresh.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -228,7 +236,7 @@ export const LanguageAnalyticsPanel: React.FC<{ onOpenLanguage: (lang: Supported
               <div>
                 <h3 className="text-sm font-semibold">Weekly Learning Report</h3>
                 <p className="text-[11px] text-stone-500">
-                  Since {data.weeklyReport.weekStart} · {data.weeklyReport.weekMinutes} min logged across all languages
+                  Since {formatDate(data.weeklyReport.weekStart)} · {data.weeklyReport.weekMinutes} min logged across all languages
                 </p>
               </div>
               {data.needsAttention.length > 0 && (
@@ -297,6 +305,10 @@ export const LanguageAnalyticsPanel: React.FC<{ onOpenLanguage: (lang: Supported
             </div>
           </div>
         </>
+      ) : error ? (
+        <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-8 text-center text-xs text-stone-500">
+          {error}
+        </div>
       ) : null}
     </div>
   );

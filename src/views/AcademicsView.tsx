@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
+import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { DateInput } from '../components/ui/DateTimeInputs';
 
 interface Semester {
   id: string;
@@ -148,7 +150,7 @@ export const AcademicsView: React.FC = () => {
   const handleLogAttendance = async (subjectId: string, status: 'present' | 'absent' | 'cancelled') => {
     const res = await authFetch('/api/academics/attendance', {
       method: 'POST',
-      body: JSON.stringify({ subjectId, status, date: new Date().toISOString().slice(0, 10) }),
+      body: JSON.stringify({ subjectId, status, date: getTodayIsoIst() }),
     });
     if (res.ok) {
       pushToast(`Marked ${status}.`, 'success');
@@ -204,7 +206,7 @@ export const AcademicsView: React.FC = () => {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Academics</h1>
           <p className="text-sm text-stone-600 dark:text-stone-400">
-            {activeSem ? `${activeSem.name} · Starts ${activeSem.startDate}` : 'Semester workspace'} · No subjects or marks are invented — add yours once confirmed.
+            {activeSem ? `${activeSem.name} · Starts ${formatDate(activeSem.startDate)}` : 'Semester workspace'} · No subjects or marks are invented — add yours once confirmed.
           </p>
         </div>
         <button
@@ -284,7 +286,7 @@ export const AcademicsView: React.FC = () => {
               <option value="practical">Practical</option>
             </select>
             <div className="flex gap-2">
-              <input type="date" value={asgDue} onChange={(e) => setAsgDue(e.target.value)} className="flex-1 min-w-0 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
+              <DateInput value={asgDue} onChange={setAsgDue} className="flex-1 min-w-0 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
               <button type="submit" disabled={!asgSubId} className="rounded-lg bg-brand px-3 py-2 text-xs font-medium text-white disabled:opacity-50">Add</button>
             </div>
           </form>
@@ -297,7 +299,7 @@ export const AcademicsView: React.FC = () => {
                   <li key={a.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div>
                       <p className="font-medium">{a.title}</p>
-                      <p className="text-xs text-stone-500">{subjects.find((s) => s.id === a.subjectId)?.name || 'Subject'} · {a.type}{a.dueDate ? ` · Due ${a.dueDate}` : ''}</p>
+                      <p className="text-xs text-stone-500">{subjects.find((s) => s.id === a.subjectId)?.name || 'Subject'} · {a.type}{a.dueDate ? ` · Due ${formatDate(a.dueDate)}` : ''}</p>
                     </div>
                     <button
                       type="button"
@@ -325,7 +327,7 @@ export const AcademicsView: React.FC = () => {
                 <option value="">Select subject</option>
                 {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
-              <input required type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
+              <DateInput required value={examDate} onChange={setExamDate} className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num" />
             </div>
             <textarea rows={3} value={examSyllabus} onChange={(e) => setExamSyllabus(e.target.value)} placeholder="Paste your actual syllabus topics here to build a revision schedule..." className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs" />
             <div className="flex flex-wrap gap-2">
@@ -347,7 +349,7 @@ export const AcademicsView: React.FC = () => {
                       <p className="font-medium text-stone-900 dark:text-stone-100">{tp.title}</p>
                       <p className="text-stone-500">{tp.approach}</p>
                     </div>
-                    <span className="font-mono-num text-stone-500 shrink-0">{tp.scheduledDate} · ~{tp.estimatedMinutes}m</span>
+                    <span className="font-mono-num text-stone-500 shrink-0">{formatDate(tp.scheduledDate)} · ~{tp.estimatedMinutes}m</span>
                   </li>
                 ))}
               </ul>
@@ -363,7 +365,7 @@ export const AcademicsView: React.FC = () => {
                       <p className="font-medium">{ex.title}</p>
                       <p className="text-xs text-stone-500">{subjects.find((s) => s.id === ex.subjectId)?.name}</p>
                     </div>
-                    <span className="font-mono-num text-xs text-stone-500">{ex.examDate}</span>
+                    <span className="font-mono-num text-xs text-stone-500">{formatDate(ex.examDate)}</span>
                   </li>
                 ))}
               </ul>

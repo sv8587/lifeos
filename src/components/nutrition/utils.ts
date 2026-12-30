@@ -1,4 +1,5 @@
 import { enqueueSyncOp, readCache, saveCache } from '../../lib/offlineDb';
+import { getTodayIsoIst } from '../../lib/dateTimeFormat';
 
 export type MealType = 'breakfast' | 'lunch' | 'evening_snacks' | 'dinner';
 export type MealSource = 'mess' | 'outside' | 'home' | 'saved_meal';
@@ -260,7 +261,7 @@ export function round1(val: number): number {
 }
 
 export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getTodayIsoIst();
 }
 
 export function makeClientId(prefix: string): string {

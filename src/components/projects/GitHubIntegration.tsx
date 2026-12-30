@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, GitBranch, GitFork, RefreshCw, Star, Unlink } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
+import { formatDate } from '../../lib/dateTimeFormat';
 import { useAppStore } from '../../store/useAppStore';
 import { RepoDetailDrawer } from './RepoDetailDrawer';
 
@@ -384,7 +385,7 @@ export const GitHubIntegration: React.FC = () => {
                       <span className="truncate">{item.title}</span>
                     </div>
                     <span className="font-mono-num text-[11px] text-stone-400 shrink-0">
-                      {new Date(item.occurredAt).toLocaleDateString()}
+                      {formatDate(item.occurredAt)}
                     </span>
                   </li>
                 ))}

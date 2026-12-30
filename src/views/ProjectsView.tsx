@@ -3,6 +3,7 @@ import { ExternalLink, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import { GitHubIntegration } from '../components/projects/GitHubIntegration';
+import { formatDate } from '../lib/dateTimeFormat';
 
 interface Project {
   id: string;
@@ -221,7 +222,7 @@ export const ProjectsView: React.FC = () => {
                         </select>
                       </td>
                       <td className="p-3 text-stone-500">{j.resumeVersion || '—'}</td>
-                      <td className="p-3 text-right font-mono-num text-stone-500">{j.applicationDate || '—'}</td>
+                      <td className="p-3 text-right font-mono-num text-stone-500">{j.applicationDate ? formatDate(j.applicationDate) : '—'}</td>
                       <td className="p-3 text-right"><button type="button" onClick={async () => { await authFetch(`/api/jobs/${j.id}`, { method: 'DELETE' }); load(); }} className="text-stone-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button></td>
                     </tr>
                   ))}

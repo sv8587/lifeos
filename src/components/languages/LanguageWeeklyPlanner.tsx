@@ -4,6 +4,8 @@ import { authFetch } from '../../lib/firebase';
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from '../../lib/languageCurriculum';
 import { useAppStore } from '../../store/useAppStore';
 import type { LanguagePreferencesData } from './types';
+import { getTodayIsoIst } from '../../lib/dateTimeFormat';
+import { DateInput, TimeInput } from '../ui/DateTimeInputs';
 
 const WEEKDAYS = [
   { id: 1, label: 'Mon' },
@@ -33,7 +35,7 @@ export const LanguageWeeklyPlanner: React.FC<{ onUpdated?: () => void }> = ({ on
     Spanish: 15,
   });
   const [reminderTime, setReminderTime] = useState('19:30');
-  const [weekStart, setWeekStart] = useState(new Date().toISOString().slice(0, 10));
+  const [weekStart, setWeekStart] = useState(getTodayIsoIst());
   const [saving, setSaving] = useState(false);
   const [scheduling, setScheduling] = useState(false);
 
@@ -51,6 +53,9 @@ export const LanguageWeeklyPlanner: React.FC<{ onUpdated?: () => void }> = ({ on
           setMinutesMap((prev) => ({ ...prev, ...p.preferredMinutesByLanguage }));
         }
         if (p.reminderTime) setReminderTime(p.reminderTime);
+      })
+      .catch(() => {
+        // Keep defaults if offline or transiently unavailable
       });
   }, []);
 
@@ -219,20 +224,18 @@ export const LanguageWeeklyPlanner: React.FC<{ onUpdated?: () => void }> = ({ on
         <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-end gap-3 text-xs">
           <label className="block">
             <span className="text-stone-500">Week start date</span>
-            <input
-              type="date"
+            <DateInput
               value={weekStart}
-              onChange={(e) => setWeekStart(e.target.value)}
-              className="mt-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 font-mono-num"
+              onChange={setWeekStart}
+              className="mt-1 w-36 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 font-mono-num"
             />
           </label>
           <label className="block">
             <span className="text-stone-500">Preferred start time</span>
-            <input
-              type="time"
+            <TimeInput
               value={reminderTime}
-              onChange={(e) => setReminderTime(e.target.value)}
-              className="mt-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 font-mono-num"
+              onChange={setReminderTime}
+              className="mt-1 w-28 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 font-mono-num"
             />
           </label>
           <div className="flex items-center gap-2 ml-auto">

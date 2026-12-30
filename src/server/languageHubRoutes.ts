@@ -37,6 +37,7 @@ import {
 } from '../lib/languageSrs.ts';
 import { requireAuth, type AuthRequest } from '../middleware/auth.ts';
 import { aiProvider, AiServiceError } from './aiProvider.ts';
+import { formatDate } from '../lib/dateTimeFormat.ts';
 
 const router = Router();
 router.use(requireAuth);
@@ -1504,7 +1505,7 @@ router.get('/analytics', async (req: AuthRequest, res) => {
     if (days <= 30) {
       for (let i = 0; i < days; i += 1) {
         const d = addDaysIsoDate(startDate, i);
-        trend.push({ label: d.slice(5), minutes: minutesByDate.get(d) || 0 });
+        trend.push({ label: formatDate(d), minutes: minutesByDate.get(d) || 0 });
       }
     } else {
       const bucketCount = days === 90 ? 13 : 12;
@@ -1516,7 +1517,7 @@ router.get('/analytics', async (req: AuthRequest, res) => {
         for (const [dateStr, mins] of minutesByDate.entries()) {
           if (dateStr >= bStart && dateStr <= bEnd) sum += mins;
         }
-        trend.push({ label: bStart.slice(5), minutes: sum });
+        trend.push({ label: formatDate(bStart), minutes: sum });
       }
     }
 
@@ -1608,7 +1609,7 @@ router.get('/analytics', async (req: AuthRequest, res) => {
       }
     }
     for (const m of upcomingMilestones) {
-      nextWeek.push(`${m.language} milestone: ${m.title}${m.targetDate ? ` (due ${m.targetDate})` : ''}.`);
+      nextWeek.push(`${m.language} milestone: ${m.title}${m.targetDate ? ` (due ${formatDate(m.targetDate)})` : ''}.`);
     }
     if (nextWeek.length === 0) {
       nextWeek.push('Pick 1–2 priority languages in Weekly Planner and schedule short consistent sessions.');

@@ -12,6 +12,8 @@ import { PrivacyLockCard } from '../components/PrivacyLockGate';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import type { JournalEntry } from '../types';
+import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { DateInput } from '../components/ui/DateTimeInputs';
 
 interface WeeklyReview {
   id: string;
@@ -46,7 +48,7 @@ export const JournalView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => getTodayIsoIst());
   const [entryType, setEntryType] = useState<'daily' | 'weekly'>('daily');
   const [mood, setMood] = useState('calm');
   const [energyLevel, setEnergyLevel] = useState(3);
@@ -58,7 +60,7 @@ export const JournalView: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [summarizingId, setSummarizingId] = useState<string | null>(null);
 
-  const [weekStart, setWeekStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [weekStart, setWeekStart] = useState(() => getTodayIsoIst());
   const [completedSummary, setCompletedSummary] = useState('');
   const [postponedSummary, setPostponedSummary] = useState('');
   const [habitsImproved, setHabitsImproved] = useState('');
@@ -283,16 +285,15 @@ export const JournalView: React.FC = () => {
           <form onSubmit={handleSaveEntry} className="lg:col-span-5 surface-card rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">New reflection</h2>
-              <span className="text-xs text-stone-500 dark:text-stone-400 font-mono-num">{date}</span>
+              <span className="text-xs text-stone-500 dark:text-stone-400 font-mono-num">{formatDate(date)}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="text-xs text-stone-600 dark:text-stone-400">Date</span>
-                <input
-                  type="date"
+                <DateInput
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={setDate}
                   className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-1.5 text-sm font-mono-num text-stone-900 dark:text-stone-100"
                 />
               </label>
@@ -431,7 +432,7 @@ export const JournalView: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400">
-                        <span className="font-mono-num">{entry.date}</span>
+                        <span className="font-mono-num">{formatDate(entry.date)}</span>
                         <span className="capitalize">
                           {entry.mood} · {entry.energyLevel ?? 3}/5
                         </span>
@@ -448,7 +449,7 @@ export const JournalView: React.FC = () => {
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 dark:border-stone-800 pb-3">
                       <div>
                         <p className="text-sm font-semibold text-stone-900 dark:text-stone-100 font-mono-num">
-                          {selectedEntry.date}
+                          {formatDate(selectedEntry.date)}
                         </p>
                         <p className="text-xs text-stone-500 dark:text-stone-400 capitalize mt-0.5">
                           {selectedEntry.entryType} · Mood: {selectedEntry.mood} · Energy: {selectedEntry.energyLevel ?? 3}/5
@@ -533,10 +534,9 @@ export const JournalView: React.FC = () => {
             </h2>
             <label className="block">
               <span className="text-xs text-stone-600 dark:text-stone-400">Week starting</span>
-              <input
-                type="date"
+              <DateInput
                 value={weekStart}
-                onChange={(e) => setWeekStart(e.target.value)}
+                onChange={setWeekStart}
                 className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-1.5 text-sm font-mono-num text-stone-900 dark:text-stone-100"
               />
             </label>
@@ -576,7 +576,7 @@ export const JournalView: React.FC = () => {
               reviews.map((rev) => (
                 <div key={rev.id} className="surface-card rounded-xl p-5 space-y-2.5">
                   <p className="text-sm font-semibold text-stone-900 dark:text-stone-100 font-mono-num">
-                    Week of {rev.weekStart}
+                    Week of {formatDate(rev.weekStart)}
                   </p>
                   {rev.completedSummary && (
                     <p className="text-xs text-stone-700 dark:text-stone-300">

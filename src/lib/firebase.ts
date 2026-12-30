@@ -21,5 +21,16 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, credentials: init.credentials ?? 'include', headers });
+  const method = (init.method || 'GET').toUpperCase();
+  const isIdempotent = method === 'GET' || method === 'HEAD';
+  const reqInit: RequestInit = { ...init, credentials: init.credentials ?? 'include', headers };
+  try {
+    return await fetch(input, reqInit);
+  } catch (err) {
+    if (isIdempotent && err instanceof TypeError && (typeof navigator === 'undefined' || navigator.onLine)) {
+      await new Promise((r) => setTimeout(r, 400));
+      return fetch(input, reqInit);
+    }
+    throw err;
+  }
 }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ExternalLink, Info, RefreshCw, Unlink, Upload } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
+import { formatDate } from '../../lib/dateTimeFormat';
 import { useAppStore } from '../../store/useAppStore';
 
 export interface DuolingoIntegration {
@@ -175,12 +176,12 @@ export const DuolingoCard: React.FC<Props> = ({ trackId, duolingo, lastActivityD
           </div>
           <div className="rounded-lg bg-stone-50 dark:bg-stone-950 p-3">
             <p className="text-[11px] text-stone-500">Last activity</p>
-            <p className="font-mono-num text-sm font-semibold mt-0.5">{lastActivityDate || '—'}</p>
+            <p className="font-mono-num text-sm font-semibold mt-0.5">{lastActivityDate ? formatDate(lastActivityDate) : '—'}</p>
           </div>
           <div className="rounded-lg bg-stone-50 dark:bg-stone-950 p-3">
             <p className="text-[11px] text-stone-500">Last updated</p>
             <p className="font-mono-num text-xs font-medium mt-0.5">
-              {duolingo.lastSyncedAt ? new Date(duolingo.lastSyncedAt).toLocaleDateString() : '—'}
+              {duolingo.lastSyncedAt ? formatDate(duolingo.lastSyncedAt) : '—'}
             </p>
           </div>
         </div>

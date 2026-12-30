@@ -15,14 +15,20 @@ export const LanguagesView: React.FC = () => {
   const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage | null>(null);
   const [overview, setOverview] = useState<LanguageOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await authFetch('/api/language-hub/overview');
       if (res.ok) {
         setOverview(await res.json());
+      } else {
+        setLoadError('Unable to load languages right now.');
       }
+    } catch {
+      setLoadError('Network hiccup while loading languages. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -94,8 +100,15 @@ export const LanguagesView: React.FC = () => {
             onRefresh={loadOverview}
           />
         ) : (
-          <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-8 text-center text-sm text-stone-500">
-            Unable to load languages right now. Please try refreshing.
+          <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-8 text-center space-y-3">
+            <p className="text-sm text-stone-500">{loadError || 'Unable to load languages right now.'}</p>
+            <button
+              type="button"
+              onClick={loadOverview}
+              className="rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white"
+            >
+              Try again
+            </button>
           </div>
         ))}
 

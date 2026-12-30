@@ -28,6 +28,8 @@ import {
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import type { NavSection } from '../types';
+import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { DateInput, TimeInput } from './ui/DateTimeInputs';
 import { runReminderEvaluationNow } from './ReminderEngine';
 
 type PaletteTab = 'search' | 'capture';
@@ -73,7 +75,7 @@ export const CommandPalette: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   // Quick capture states
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayIsoIst();
   const [taskTitle, setTaskTitle] = useState('');
   const [taskPriority, setTaskPriority] = useState<'high' | 'medium' | 'low'>('medium');
   const [taskDue, setTaskDue] = useState(today);
@@ -197,7 +199,7 @@ export const CommandPalette: React.FC = () => {
             id: `task-${t.id}`,
             group: 'Tasks',
             label: t.title,
-            sublabel: `${t.status.replace('_', ' ')}${t.deadline ? ` · due ${t.deadline.slice(0, 10)}` : ''}`,
+            sublabel: `${t.status.replace('_', ' ')}${t.deadline ? ` · due ${formatDate(t.deadline)}` : ''}`,
             icon: CheckSquare,
             run: go('tasks'),
           }),
@@ -263,8 +265,8 @@ export const CommandPalette: React.FC = () => {
             recordItems.push({
               id: `jrn-${j.id}`,
               group: 'Journal',
-              label: j.highlights || j.content.slice(0, 60) || `Reflection (${j.date})`,
-              sublabel: j.date,
+              label: j.highlights || j.content.slice(0, 60) || `Reflection (${formatDate(j.date)})`,
+              sublabel: formatDate(j.date),
               icon: BookOpen,
               run: go('journal'),
             }),
@@ -537,11 +539,10 @@ export const CommandPalette: React.FC = () => {
                     <option value="medium">Medium priority</option>
                     <option value="low">Low priority</option>
                   </select>
-                  <input
-                    type="date"
+                  <DateInput
                     value={taskDue}
-                    onChange={(e) => setTaskDue(e.target.value)}
-                    className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                    onChange={setTaskDue}
+                    className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
                   />
                 </div>
               </div>
@@ -557,23 +558,20 @@ export const CommandPalette: React.FC = () => {
                   className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100"
                 />
                 <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="date"
+                  <DateInput
                     value={evDate}
-                    onChange={(e) => setEvDate(e.target.value)}
-                    className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                    onChange={setEvDate}
+                    className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
                   />
-                  <input
-                    type="time"
+                  <TimeInput
                     value={evStart}
-                    onChange={(e) => setEvStart(e.target.value)}
-                    className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                    onChange={setEvStart}
+                    className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
                   />
-                  <input
-                    type="time"
+                  <TimeInput
                     value={evEnd}
-                    onChange={(e) => setEvEnd(e.target.value)}
-                    className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
+                    onChange={setEvEnd}
+                    className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num text-stone-900 dark:text-stone-100"
                   />
                 </div>
               </div>

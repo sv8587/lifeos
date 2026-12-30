@@ -26,6 +26,7 @@ import {
 import { calculateSafeNutritionTarget, ensureFoodCatalogSeeded } from '../db/seedNutrition.ts';
 import { requireAuth, type AuthRequest } from '../middleware/auth.ts';
 import { aiProvider, AiServiceError } from './aiProvider.ts';
+import { formatDate } from '../lib/dateTimeFormat.ts';
 
 const router = Router();
 router.use(requireAuth);
@@ -1279,7 +1280,7 @@ router.get('/analytics', async (req: AuthRequest, res) => {
       const dHyd = hydrations.filter((h) => h.date === date);
       return {
         date,
-        label: date.slice(5),
+        label: formatDate(date),
         calories: +dLogs.reduce((a, l) => a + Number(l.totalCaloriesKcal), 0).toFixed(0),
         protein: +dLogs.reduce((a, l) => a + Number(l.totalProteinG), 0).toFixed(1),
         carbs: +dLogs.reduce((a, l) => a + Number(l.totalCarbsG), 0).toFixed(1),

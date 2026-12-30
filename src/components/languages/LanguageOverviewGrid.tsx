@@ -4,6 +4,7 @@ import { authFetch } from '../../lib/firebase';
 import { useAppStore } from '../../store/useAppStore';
 import type { SupportedLanguage } from '../../lib/languageCurriculum';
 import type { LanguageCardSummary, LanguageOverviewResponse } from './types';
+import { formatDate } from '../../lib/dateTimeFormat';
 
 type FilterMode = 'all' | 'learning' | 'not_started' | 'consistent' | 'needs_revision';
 
@@ -291,7 +292,7 @@ export const LanguageOverviewGrid: React.FC<Props> = ({ data, onOpenLanguage, on
                       <span>
                         Last practiced:{' '}
                         <span className="font-mono-num text-stone-700 dark:text-stone-300">
-                          {card.metrics.lastPracticedDate || 'Not yet'}
+                          {card.metrics.lastPracticedDate ? formatDate(card.metrics.lastPracticedDate) : 'Not yet'}
                         </span>
                       </span>
                       {card.metrics.dueCardsCount > 0 && (

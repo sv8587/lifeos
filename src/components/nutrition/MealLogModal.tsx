@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Bookmark, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
+import { formatDate } from '../../lib/dateTimeFormat';
 import { useAppStore } from '../../store/useAppStore';
 import {
   MEAL_META,
@@ -360,7 +361,7 @@ export const MealLogModal: React.FC<Props> = ({
         <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 px-5 py-4">
           <div>
             <h2 className="text-base font-semibold text-stone-900 dark:text-stone-50">Log meal</h2>
-            <p className="text-xs text-stone-500 font-mono-num">{date}</p>
+            <p className="text-xs text-stone-500 font-mono-num">{formatDate(date)}</p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200">
             <X className="h-4 w-4" />

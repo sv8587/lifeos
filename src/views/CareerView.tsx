@@ -4,6 +4,8 @@ import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import { ResourceHub, type PlatformResourceItem } from '../components/career/ResourceHub';
 import { PracticeWorkspace, type PracticeSessionItem, type TrackStatItem } from '../components/career/PracticeWorkspace';
+import { formatDate } from '../lib/dateTimeFormat';
+import { DateInput } from '../components/ui/DateTimeInputs';
 
 interface Track {
   id: string;
@@ -332,7 +334,7 @@ export const CareerView: React.FC = () => {
               <option value="hard">Hard</option>
             </select>
             <div className="flex gap-1.5">
-              <input type="date" value={dsaRevisit} onChange={(e) => setDsaRevisit(e.target.value)} title="Revisit date" className="flex-1 min-w-0 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
+              <DateInput value={dsaRevisit} onChange={setDsaRevisit} title="Revisit date" className="flex-1 min-w-0 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 text-xs font-mono-num" />
               <button type="submit" className="inline-flex items-center rounded-lg bg-brand px-3 py-2 text-xs font-medium text-white"><Plus className="h-3.5 w-3.5" /></button>
             </div>
           </form>
@@ -361,7 +363,7 @@ export const CareerView: React.FC = () => {
                       <td className="p-3 text-stone-500">{p.topic}</td>
                       <td className="p-3 capitalize">{p.difficulty}</td>
                       <td className="p-3 capitalize">{p.status}</td>
-                      <td className="p-3 text-right font-mono-num text-stone-500">{p.revisitDate || '—'}</td>
+                      <td className="p-3 text-right font-mono-num text-stone-500">{p.revisitDate ? formatDate(p.revisitDate) : '—'}</td>
                       <td className="p-3 text-right">
                         <button type="button" onClick={async () => { await authFetch(`/api/career/dsa/${p.id}`, { method: 'DELETE' }); load(); }} className="text-stone-400 hover:text-red-600">
                           <Trash2 className="h-3.5 w-3.5" />

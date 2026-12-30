@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
+import { formatDate } from '../../lib/dateTimeFormat';
+import { DateInput } from '../ui/DateTimeInputs';
 import { useAppStore } from '../../store/useAppStore';
 
 interface Props {
@@ -181,10 +183,10 @@ export const SkincarePanel: React.FC<Props> = ({ profile, products, steps, onRel
             <option value="cleanser">Cleanser</option><option value="moisturizer">Moisturizer</option><option value="sunscreen">Sunscreen</option><option value="treatment">Treatment</option><option value="lip_care">Lip care</option><option value="other">Other</option>
           </select>
           <input value={pIng} onChange={(e) => setPIng(e.target.value)} placeholder="Key ingredients" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2" />
-          <input type="date" value={pExp} onChange={(e) => setPExp(e.target.value)} title="Expiry date" className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 font-mono-num" />
+          <DateInput value={pExp} onChange={setPExp} title="Expiry date" className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2 font-mono-num" />
           <div className="flex gap-1.5">
             <select value={pSlot} onChange={(e) => setPSlot(e.target.value as 'morning' | 'evening' | 'both')} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2 py-2">
-              <option value="both">AM/PM</option><option value="morning">AM</option><option value="evening">PM</option>
+              <option value="both">Morning &amp; Evening</option><option value="morning">Morning</option><option value="evening">Evening</option>
             </select>
             <button type="submit" className="flex-1 rounded-lg bg-brand px-2.5 py-2 font-medium text-white">Add</button>
           </div>
@@ -195,7 +197,7 @@ export const SkincarePanel: React.FC<Props> = ({ profile, products, steps, onRel
               <li key={p.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-medium">{p.brand ? `${p.brand} ` : ''}{p.name} <span className="text-stone-400 font-normal">· {p.category} ({p.slot})</span></p>
-                  {p.keyIngredients && <p className="text-[11px] text-stone-500">{p.keyIngredients}{p.expiryDate ? ` · Exp ${p.expiryDate}` : ''}</p>}
+                  {p.keyIngredients && <p className="text-[11px] text-stone-500">{p.keyIngredients}{p.expiryDate ? ` · Exp ${formatDate(p.expiryDate)}` : ''}</p>}
                 </div>
                 <div className="flex items-center gap-2">
                   <select

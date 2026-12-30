@@ -6,6 +6,7 @@ import { SkincarePanel } from '../components/routines/SkincarePanel';
 import { HaircarePanel } from '../components/routines/HaircarePanel';
 import { YogaPanel } from '../components/routines/YogaPanel';
 import { RoutineSuggestionsBar, type RoutineSuggestion } from '../components/routines/RoutineSuggestionsBar';
+import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 
 interface HobbySession {
   id: string;
@@ -43,7 +44,7 @@ export const HabitsView: React.FC = () => {
   } | null>(null);
   const [comfortNote, setComfortNote] = useState<string | null>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayIsoIst();
 
   const loadHobbies = async () => {
     const res = await authFetch('/api/hobbies');
@@ -61,7 +62,7 @@ export const HabitsView: React.FC = () => {
   };
 
   const loadComfortContext = async () => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getTodayIsoIst();
     const [cRes, dRes] = await Promise.all([
       authFetch(`/api/cycle/summary?date=${todayIso}`),
       authFetch(`/api/daily-checkin?date=${todayIso}`),
@@ -263,7 +264,7 @@ export const HabitsView: React.FC = () => {
                       <p className="text-xs text-stone-500 capitalize">{s.sessionType} · {s.durationMinutes} min</p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="font-mono-num text-xs text-stone-400">{s.date}</span>
+                      <span className="font-mono-num text-xs text-stone-400">{formatDate(s.date)}</span>
                       <button type="button" onClick={async () => { await authFetch(`/api/hobbies/${s.id}`, { method: 'DELETE' }); loadHobbies(); }} className="text-stone-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
                     </div>
                   </li>

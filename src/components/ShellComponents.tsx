@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { authFetch, signInWithGoogle } from '../lib/firebase';
 import { useOnlineStatus, usePWAInstall } from '../lib/pwa';
+import { DateInput, TimeInput } from './ui/DateTimeInputs';
+import { getTodayIsoIst } from '../lib/dateTimeFormat';
 import { useAppStore } from '../store/useAppStore';
 
 export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
@@ -222,7 +224,7 @@ export const FocusTimerModal: React.FC = () => {
         body: JSON.stringify({
           taskId,
           category: linkedTask?.category || category,
-          date: new Date().toISOString().slice(0, 10),
+          date: getTodayIsoIst(),
           durationMinutes: elapsedMins,
           notes,
         }),
@@ -400,7 +402,7 @@ export const AuthScreen: React.FC = () => {
           <div>
             <p className="text-xs text-stone-400 mb-2">01. Realistic Daily Planning</p>
             <p className="text-lg font-medium text-stone-100 leading-snug">
-              Caps focused work to your real daily capacity and respects your 11 PM bedtime target.
+              Caps focused work to your real daily capacity and respects your 23:00 bedtime target.
             </p>
           </div>
           <div className="border-t border-stone-800 pt-8">
@@ -499,19 +501,17 @@ export const OnboardingFlow: React.FC = () => {
           </label>
           <label className="block">
             <span className="text-xs font-medium text-stone-600 dark:text-stone-400">Target wake-up</span>
-            <input
-              type="time"
+            <TimeInput
               value={wakeUpTime}
-              onChange={(e) => setWakeUpTime(e.target.value)}
+              onChange={setWakeUpTime}
               className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm font-mono-num text-stone-900 dark:text-stone-100"
             />
           </label>
           <label className="block">
             <span className="text-xs font-medium text-stone-600 dark:text-stone-400">Target bedtime</span>
-            <input
-              type="time"
+            <TimeInput
               value={bedTime}
-              onChange={(e) => setBedTime(e.target.value)}
+              onChange={setBedTime}
               className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm font-mono-num text-stone-900 dark:text-stone-100"
             />
           </label>
@@ -553,10 +553,9 @@ export const OnboardingFlow: React.FC = () => {
           </label>
           <label className="block">
             <span className="text-xs font-medium text-stone-600 dark:text-stone-400">Semester 4 start date</span>
-            <input
-              type="date"
+            <DateInput
               value={collegeStartDate}
-              onChange={(e) => setCollegeStartDate(e.target.value)}
+              onChange={setCollegeStartDate}
               className="mt-1 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2 text-sm font-mono-num text-stone-900 dark:text-stone-100"
             />
           </label>

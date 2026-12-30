@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { db } from '../db/index.ts';
+import { formatDate } from '../lib/dateTimeFormat.ts';
 import {
   academicSemesters,
   academicSubjects,
@@ -1286,7 +1287,7 @@ router.get('/analytics/overview', async (req: AuthRequest, res) => {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, val]) => ({
         date,
-        label: date.slice(5),
+        label: formatDate(date),
         calories: Math.round(val.calories),
         proteinG: +val.proteinG.toFixed(1),
         waterMl: val.waterMl,
@@ -1298,11 +1299,11 @@ router.get('/analytics/overview', async (req: AuthRequest, res) => {
       days <= 30
         ? Array.from({ length: days }, (_, idx) => {
             const d = addDaysIso(startDate, idx);
-            return { date: d, label: d.slice(5), minutes: focusByDate.get(d) || 0 };
+            return { date: d, label: formatDate(d), minutes: focusByDate.get(d) || 0 };
           })
         : Array.from(focusByDate.entries())
             .sort(([a], [b]) => a.localeCompare(b))
-            .map(([d, minutes]) => ({ date: d, label: d.slice(5), minutes }));
+            .map(([d, minutes]) => ({ date: d, label: formatDate(d), minutes }));
 
     const moodMap = new Map<string, number>();
     for (const ci of rangeCheckIns) {
@@ -1314,7 +1315,7 @@ router.get('/analytics/overview', async (req: AuthRequest, res) => {
 
     const energySeries = rangeCheckIns
       .filter((c) => typeof c.energyLevel === 'number')
-      .map((c) => ({ date: c.date, label: c.date.slice(5), energy: c.energyLevel! }));
+      .map((c) => ({ date: c.date, label: formatDate(c.date), energy: c.energyLevel! }));
 
     const habitCounts = activeHabits.map((h) => {
       const done = rangeHabitComps.filter((c) => c.habitId === h.id).length;
@@ -1381,8 +1382,8 @@ router.get('/analytics/overview', async (req: AuthRequest, res) => {
       },
       health: {
         sleepAvgHours: sleepAvg,
-        sleepSeries: rangeSleep.map((s) => ({ date: s.date, label: s.date.slice(5), hours: Number(s.durationHours) })),
-        weightSeries: rangeWeight.map((w) => ({ date: w.date, label: w.date.slice(5), weightKg: Number(w.weightKg) })),
+        sleepSeries: rangeSleep.map((s) => ({ date: s.date, label: formatDate(s.date), hours: Number(s.durationHours) })),
+        weightSeries: rangeWeight.map((w) => ({ date: w.date, label: formatDate(w.date), weightKg: Number(w.weightKg) })),
         avgCalories,
         nutritionSeries,
       },
