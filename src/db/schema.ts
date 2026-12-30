@@ -2083,6 +2083,269 @@ export const routineTemplates = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Personalized Routine Engine, Onboarding & Weekly Adaptation
+// ---------------------------------------------------------------------------
+
+export interface LifestyleScheduleProfile {
+  collegeWakeEarly: string;
+  collegeWakeLate: string;
+  collegeSleepStart: string;
+  collegeSleepEnd: string;
+  weekendWakeStart: string;
+  weekendWakeEnd: string;
+  weekendSleepStart: string;
+  weekendSleepEnd: string;
+  commuteMinutes: number;
+  commuteMode: string;
+  productivePattern: string;
+  dailyPersonalMinutesMin: number;
+  dailyPersonalMinutesMax: number;
+  schedulePreference: 'flexible' | 'fixed';
+  gymAvailable: boolean;
+  timetableStatus: 'pending_upload' | 'uploaded' | 'manual';
+  fixedCommitmentsNotes: string;
+  weekendNotes: string;
+}
+
+export interface LifestyleSkinProfile {
+  age: number | null;
+  skinType: string;
+  sensitivity: string;
+  concerns: string[];
+  tightnessAfterWash: boolean;
+  sunExposure: string;
+  sunscreenFrequency: string;
+  priorActivesExperience: string;
+  existingProducts: string[];
+  monthlyBudgetInr: number | null;
+  morningMinutes: number;
+  nightMinutes: number;
+  weeklyExtraMinutes: number;
+  preferSimpleHomeCare: boolean;
+}
+
+export interface LifestyleHairProfile {
+  length: string;
+  thickness: string;
+  texture: string;
+  frizzAfterWash: boolean;
+  scalpType: string;
+  regularDandruff: boolean;
+  significantFlakes: boolean;
+  scalpItching: boolean;
+  hairFallThroughoutDay: boolean;
+  noticeableThinning: boolean;
+  heatOrChemicalTreatments: boolean;
+  preferredWashTime: 'morning' | 'evening' | 'flexible';
+  washesPerWeek: number;
+  oilFrequencyPerWeek: number;
+  oilsOvernight: boolean;
+  existingProducts: string[];
+  monthlyBudgetInr: number | null;
+  dermAssessmentFlag: boolean;
+}
+
+export interface LifestyleFitnessProfile {
+  priorities: string[];
+  additionalGoals: string[];
+  level: 'beginner' | 'intermediate' | 'gentle';
+  enjoyedActivities: string[];
+  daysPerWeek: number;
+  sessionMinutesMin: number;
+  sessionMinutesMax: number;
+  hostelGymAvailable: boolean;
+  injuriesOrRestrictions: string;
+  preferBeforeCollege: boolean;
+  dailyShortYogaOnGymDays: boolean;
+}
+
+export interface LifestyleHobbiesProfile {
+  kathakDays: number[]; // 0=Sun..6=Sat
+  kathakHoursPerWeek: number;
+  kathakFocusRotation: string[];
+  kathakChoreoSessionsPerWeek: number;
+  videoEditingSessionsPerWeek: number;
+  videoEditingMinutes: number;
+  photographySessionsPerWeek: number;
+  readingDaily: boolean;
+  journalingNightly: boolean;
+  weekendFocus: string[];
+  notes: string;
+}
+
+export interface BeginnerExerciseSpec {
+  name: string;
+  sets: string;
+  reps: string;
+  restSeconds: number;
+  cues: string;
+  progression: string;
+}
+
+export const lifestyleProfiles = pgTable('lifestyle_profiles', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  onboardingCompleted: boolean('onboarding_completed').notNull().default(false),
+  scheduleProfile: jsonb('schedule_profile').$type<LifestyleScheduleProfile>().notNull(),
+  skinProfile: jsonb('skin_profile').$type<LifestyleSkinProfile>().notNull(),
+  hairProfile: jsonb('hair_profile').$type<LifestyleHairProfile>().notNull(),
+  fitnessProfile: jsonb('fitness_profile').$type<LifestyleFitnessProfile>().notNull(),
+  hobbiesProfile: jsonb('hobbies_profile').$type<LifestyleHobbiesProfile>().notNull(),
+  adaptationMode: text('adaptation_mode').notNull().default('hybrid'), // hybrid | manual
+  hideSensitiveMetrics: boolean('hide_sensitive_metrics').notNull().default(false),
+  activeMinimumModeDate: text('active_minimum_mode_date'),
+  routineVersion: integer('routine_version').notNull().default(1),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const personalizedRoutineItems = pgTable(
+  'personalized_routine_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(), // skincare, haircare, yoga, fitness, kathak, creative, reading, journaling, grooming
+    slot: text('slot').notNull().default('flexible'), // morning, midday, evening, night, flexible, weekly
+    title: text('title').notNull(),
+    windowLabel: text('window_label').notNull().default('Flexible'),
+    durationMinutes: integer('duration_minutes').notNull().default(15),
+    minimumDurationMinutes: integer('minimum_duration_minutes').notNull().default(5),
+    frequencyLabel: text('frequency_label').notNull().default('Daily'),
+    weekdays: jsonb('weekdays').$type<number[]>().notNull().default([0, 1, 2, 3, 4, 5, 6]),
+    instructions: jsonb('instructions').$type<string[]>().notNull().default([]),
+    minimumSteps: jsonb('minimum_steps').$type<string[]>().notNull().default([]),
+    beginnerExercises: jsonb('beginner_exercises').$type<BeginnerExerciseSpec[]>().notNull().default([]),
+    productsUsed: jsonb('products_used').$type<string[]>().notNull().default([]),
+    notes: text('notes').notNull().default(''),
+    reminderTime: text('reminder_time'),
+    reminderEnabled: boolean('reminder_enabled').notNull().default(false),
+    isActive: boolean('is_active').notNull().default(true),
+    isFavorite: boolean('is_favorite').notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('pri_user_domain_idx').on(table.userId, table.domain)],
+);
+
+export const dailyRoutineInstances = pgTable(
+  'daily_routine_instances',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => personalizedRoutineItems.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD
+    status: text('status').notNull().default('pending'), // pending | completed | minimum | skipped | snoozed | rescheduled
+    skipReason: text('skip_reason').notNull().default(''),
+    snoozedUntil: text('snoozed_until'),
+    rescheduledTo: text('rescheduled_to'),
+    rescheduledWindow: text('rescheduled_window'),
+    isMinimumMode: boolean('is_minimum_mode').notNull().default(false),
+    actualMinutes: integer('actual_minutes'),
+    notes: text('notes').notNull().default(''),
+    completedAt: timestamp('completed_at'),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('dri_user_item_date_uq').on(table.userId, table.itemId, table.date),
+    index('dri_user_date_idx').on(table.userId, table.date),
+  ],
+);
+
+export const routineDailyFeedback = pgTable(
+  'routine_daily_feedback',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD
+    mood: text('mood').notNull().default(''),
+    energy: integer('energy'),
+    sleepQuality: integer('sleep_quality'),
+    stress: integer('stress'),
+    soreness: integer('soreness'),
+    skinCondition: text('skin_condition').notNull().default(''),
+    scalpCondition: text('scalp_condition').notNull().default(''),
+    hairFallPerception: text('hair_fall_perception').notNull().default(''),
+    routineCompletionSelfRating: text('routine_completion_self_rating').notNull().default(''),
+    minimumModeUsed: boolean('minimum_mode_used').notNull().default(false),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('rdf_user_date_uq').on(table.userId, table.date),
+    index('rdf_user_date_idx').on(table.userId, table.date),
+  ],
+);
+
+export const routineWeeklyReviews = pgTable(
+  'routine_weekly_reviews',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    weekStart: text('week_start').notNull(), // YYYY-MM-DD (Monday)
+    answers: jsonb('answers').$type<Record<string, unknown>>().notNull().default({}),
+    report: jsonb('report').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('rwr_user_week_uq').on(table.userId, table.weekStart),
+    index('rwr_user_idx').on(table.userId, table.weekStart),
+  ],
+);
+
+export const routineProgressMetrics = pgTable(
+  'routine_progress_metrics',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(),
+    metricKey: text('metric_key').notNull(),
+    label: text('label').notNull(),
+    valueNum: numeric('value_num', { precision: 8, scale: 2 }),
+    valueText: text('value_text').notNull().default(''),
+    unit: text('unit').notNull().default(''),
+    date: text('date').notNull(),
+    notes: text('notes').notNull().default(''),
+    isSensitive: boolean('is_sensitive').notNull().default(false),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('rpm_user_domain_date_idx').on(table.userId, table.domain, table.date)],
+);
+
+export const routineVersionHistory = pgTable(
+  'routine_version_history',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    changeType: text('change_type').notNull(), // generated | manual_edit | auto_reschedule | approved_adjustment | profile_update
+    domain: text('domain').notNull().default('all'),
+    summary: text('summary').notNull(),
+    diffPayload: jsonb('diff_payload').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('rvh_user_version_idx').on(table.userId, table.version)],
+);
+
+// ---------------------------------------------------------------------------
 // Private Menstrual Cycle & Period Tracking + Daily Check-Ins
 // ---------------------------------------------------------------------------
 

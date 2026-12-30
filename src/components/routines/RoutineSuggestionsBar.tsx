@@ -10,7 +10,15 @@ export interface RoutineSuggestion {
   message: string;
   suggestionText: string;
   status: string;
+  proposedChange?: Record<string, unknown> | null;
 }
+
+const ENGINE_ACTIONS = new Set([
+  'reduce_domain_duration',
+  'gentle_fitness_progression',
+  'flag_minimum_skincare',
+  'note_derm_review',
+]);
 
 interface Props {
   suggestions: RoutineSuggestion[];
@@ -22,14 +30,22 @@ export const RoutineSuggestionsBar: React.FC<Props> = ({ suggestions, onReload }
   const pending = suggestions.filter((s) => s.status === 'pending');
   if (pending.length === 0) return null;
 
-  const resolve = async (id: string, decision: 'approve' | 'dismiss') => {
-    const res = await authFetch(`/api/routines/suggestions/${id}/resolve`, {
+  const resolve = async (suggestion: RoutineSuggestion, decision: 'approve' | 'dismiss') => {
+    const action = typeof suggestion.proposedChange?.['action'] === 'string'
+      ? suggestion.proposedChange['action']
+      : '';
+    const base = ENGINE_ACTIONS.has(action)
+      ? `/api/routine-engine/suggestions/${suggestion.id}/resolve`
+      : `/api/routines/suggestions/${suggestion.id}/resolve`;
+    const res = await authFetch(base, {
       method: 'POST',
       body: JSON.stringify({ decision }),
     });
     if (res.ok) {
       pushToast(decision === 'approve' ? 'Routine adjustment applied.' : 'Suggestion dismissed.', 'info');
       onReload();
+    } else {
+      pushToast('Could not update suggestion.', 'error');
     }
   };
 
@@ -49,14 +65,14 @@ export const RoutineSuggestionsBar: React.FC<Props> = ({ suggestions, onReload }
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => resolve(s.id, 'approve')}
+              onClick={() => resolve(s, 'approve')}
               className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-1.5 text-white font-medium"
             >
               <Check className="h-3 w-3" /> Apply
             </button>
             <button
               type="button"
-              onClick={() => resolve(s.id, 'dismiss')}
+              onClick={() => resolve(s, 'dismiss')}
               className="inline-flex items-center gap-1 rounded-lg border border-stone-300 dark:border-stone-700 px-2.5 py-1.5 text-stone-600 dark:text-stone-300"
             >
               <X className="h-3 w-3" /> Dismiss

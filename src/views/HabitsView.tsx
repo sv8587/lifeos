@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Settings2, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import { SkincarePanel } from '../components/routines/SkincarePanel';
 import { HaircarePanel } from '../components/routines/HaircarePanel';
 import { YogaPanel } from '../components/routines/YogaPanel';
 import { RoutineSuggestionsBar, type RoutineSuggestion } from '../components/routines/RoutineSuggestionsBar';
+import { RoutineEngineHub } from '../components/routines/RoutineEngineHub';
+import { LifestyleOnboardingModal } from '../components/routines/LifestyleOnboardingModal';
+import type { RoutineEngineState } from '../components/routines/routineTypes';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 
 interface HobbySession {
@@ -25,7 +28,14 @@ export const HabitsView: React.FC = () => {
   const hydrate = useAppStore((s) => s.hydrate);
   const pushToast = useAppStore((s) => s.pushToast);
 
-  const [tab, setTab] = useState<'anchors' | 'skincare' | 'haircare' | 'yoga' | 'hobbies'>('anchors');
+  const routineIntent = useAppStore((s) => s.routineIntent);
+  const setRoutineIntent = useAppStore((s) => s.setRoutineIntent);
+
+  const [tab, setTab] = useState<'my_routine' | 'anchors' | 'skincare' | 'haircare' | 'yoga' | 'hobbies'>('my_routine');
+  const [engineSubTab, setEngineSubTab] = useState<'today' | 'domains' | 'weekly_review' | 'progress'>('today');
+  const [engineState, setEngineState] = useState<RoutineEngineState | null>(null);
+  const [engineLoading, setEngineLoading] = useState(true);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('self_care');
   const [normalVer, setNormalVer] = useState('');
@@ -61,6 +71,18 @@ export const HabitsView: React.FC = () => {
     }
   };
 
+  const loadEngineState = useCallback(async () => {
+    setEngineLoading(true);
+    try {
+      const res = await authFetch(`/api/routine-engine/state?date=${getTodayIsoIst()}`);
+      if (res.ok) {
+        setEngineState((await res.json()) as RoutineEngineState);
+      }
+    } finally {
+      setEngineLoading(false);
+    }
+  }, []);
+
   const loadComfortContext = async () => {
     const todayIso = getTodayIsoIst();
     const [cRes, dRes] = await Promise.all([
@@ -88,23 +110,46 @@ export const HabitsView: React.FC = () => {
   useEffect(() => {
     loadHobbies();
     loadRoutines();
+    loadEngineState();
     loadComfortContext();
-  }, []);
+  }, [loadEngineState]);
+
+  useEffect(() => {
+    if (!routineIntent) return;
+    setTab('my_routine');
+    if (routineIntent === 'profile') {
+      setOnboardingOpen(true);
+    } else {
+      setEngineSubTab(routineIntent);
+    }
+    setRoutineIntent(null);
+  }, [routineIntent, setRoutineIntent]);
 
   const getTodayMode = (habitId: string) =>
     completions.find((c) => c.habitId === habitId && c.date === today)?.mode;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Self-care, Habits & Hobbies</h1>
-        <p className="text-sm text-stone-600 dark:text-stone-400">
-          Minimum versions count as real completions. Showing up gently keeps consistency alive.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Self-care, Habits & Hobbies</h1>
+          <p className="text-sm text-stone-600 dark:text-stone-400">
+            Minimum versions count as real completions. Showing up gently keeps consistency alive.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOnboardingOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:border-brand/50"
+        >
+          <Settings2 className="h-3.5 w-3.5 text-brand" />
+          Personal Profile
+        </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-1 rounded-lg bg-stone-100 dark:bg-stone-900 p-1 w-fit">
         {([
+          ['my_routine', 'My Routine'],
           ['anchors', 'Daily anchors'],
           ['skincare', 'Skincare'],
           ['haircare', 'Haircare'],
@@ -117,7 +162,17 @@ export const HabitsView: React.FC = () => {
         ))}
       </div>
 
-      {routinesData && <RoutineSuggestionsBar suggestions={routinesData.suggestions || []} onReload={loadRoutines} />}
+      {tab !== 'my_routine' && routinesData && <RoutineSuggestionsBar suggestions={routinesData.suggestions || []} onReload={() => { loadRoutines(); loadEngineState(); }} />}
+
+      {tab === 'my_routine' && (
+        <RoutineEngineHub
+          state={engineState}
+          loading={engineLoading}
+          initialSubTab={engineSubTab}
+          onReload={() => { loadEngineState(); loadRoutines(); }}
+          onOpenOnboarding={() => setOnboardingOpen(true)}
+        />
+      )}
 
       {tab === 'skincare' && routinesData && (
         <SkincarePanel
@@ -274,6 +329,14 @@ export const HabitsView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <LifestyleOnboardingModal
+        open={onboardingOpen}
+        initialProfile={engineState?.profile || engineState?.defaultProfile || null}
+        hasExistingRoutine={Boolean(engineState && engineState.items.length > 0)}
+        onClose={() => setOnboardingOpen(false)}
+        onSaved={() => { loadEngineState(); loadRoutines(); }}
+      />
     </div>
   );
 };

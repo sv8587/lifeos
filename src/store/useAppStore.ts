@@ -46,6 +46,9 @@ interface AppState {
   healthInitialTab: 'overview' | 'nutrition' | 'weight' | 'sleep' | 'activity' | 'cycle' | null;
   setHealthInitialTab: (tab: 'overview' | 'nutrition' | 'weight' | 'sleep' | 'activity' | 'cycle' | null) => void;
   openHealthTab: (tab: 'overview' | 'nutrition' | 'weight' | 'sleep' | 'activity' | 'cycle') => void;
+  routineIntent: 'today' | 'domains' | 'weekly_review' | 'progress' | 'profile' | null;
+  setRoutineIntent: (intent: 'today' | 'domains' | 'weekly_review' | 'progress' | 'profile' | null) => void;
+  openRoutineSection: (intent: 'today' | 'domains' | 'weekly_review' | 'progress' | 'profile') => void;
   mobileDrawerOpen: boolean;
   setMobileDrawerOpen: (open: boolean) => void;
   focusTimerOpen: boolean;
@@ -161,6 +164,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   healthInitialTab: null,
   setHealthInitialTab: (tab) => set({ healthInitialTab: tab }),
   openHealthTab: (tab) => set({ activeNav: 'health', healthInitialTab: tab, mobileDrawerOpen: false }),
+  routineIntent: null,
+  setRoutineIntent: (intent) => set({ routineIntent: intent }),
+  openRoutineSection: (intent) => set({ activeNav: 'habits', routineIntent: intent, mobileDrawerOpen: false }),
   mobileDrawerOpen: false,
   setMobileDrawerOpen: (open) => set({ mobileDrawerOpen: open }),
   focusTimerOpen: false,

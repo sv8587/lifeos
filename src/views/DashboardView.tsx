@@ -26,6 +26,7 @@ import {
   YAxis,
 } from 'recharts';
 import { PrivacyLockCard } from '../components/PrivacyLockGate';
+import { TodayRoutineWidget } from '../components/routines/TodayRoutineWidget';
 import { authFetch } from '../lib/firebase';
 import { formatDate, formatWeekdayDate, formatWeekdayShort, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { useAppStore } from '../store/useAppStore';
@@ -100,14 +101,15 @@ function getGreeting(hour: number) {
 const DEFAULT_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'overview', label: 'Daily Overview & Check-in', visible: true, size: 'full', order: 0 },
   { id: 'cycle', label: 'Cycle Overview', visible: true, size: 'sm', order: 1 },
-  { id: 'priorities', label: 'Daily Priorities', visible: true, size: 'md', order: 2 },
-  { id: 'schedule', label: 'Daily Schedule', visible: true, size: 'lg', order: 3 },
-  { id: 'health', label: 'Health & Wellness', visible: true, size: 'md', order: 4 },
-  { id: 'habits', label: 'Daily Anchors & Care', visible: true, size: 'md', order: 5 },
-  { id: 'progress', label: 'Career & Academic Progress', visible: true, size: 'md', order: 6 },
-  { id: 'goals', label: 'Goals & Milestones', visible: true, size: 'md', order: 7 },
-  { id: 'journal', label: 'Daily Reflection', visible: true, size: 'md', order: 8 },
-  { id: 'focus', label: 'Weekly Focus', visible: true, size: 'md', order: 9 },
+  { id: 'today_routine', label: "Today's Routine", visible: true, size: 'lg', order: 2 },
+  { id: 'priorities', label: 'Daily Priorities', visible: true, size: 'md', order: 3 },
+  { id: 'schedule', label: 'Daily Schedule', visible: true, size: 'lg', order: 4 },
+  { id: 'health', label: 'Health & Wellness', visible: true, size: 'md', order: 5 },
+  { id: 'habits', label: 'Daily Anchors & Care', visible: true, size: 'md', order: 6 },
+  { id: 'progress', label: 'Career & Academic Progress', visible: true, size: 'md', order: 7 },
+  { id: 'goals', label: 'Goals & Milestones', visible: true, size: 'md', order: 8 },
+  { id: 'journal', label: 'Daily Reflection', visible: true, size: 'md', order: 9 },
+  { id: 'focus', label: 'Weekly Focus', visible: true, size: 'md', order: 10 },
 ];
 
 const QUICK_MOODS = ['Calm', 'Focused', 'Tired', 'Balanced', 'Low', 'Energized'];
@@ -703,6 +705,17 @@ export const DashboardView: React.FC = () => {
                       Open tracker
                     </button>
                   </div>
+                </section>
+              );
+            }
+
+            if (w.id === 'today_routine') {
+              return (
+                <section
+                  key={w.id}
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900`}
+                >
+                  <TodayRoutineWidget compact={compact} cardPad={cardPad} />
                 </section>
               );
             }
