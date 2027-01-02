@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -15,6 +15,8 @@ import { useOnlineStatus, usePWAInstall } from '../lib/pwa';
 import { DateInput, TimeInput } from './ui/DateTimeInputs';
 import { getTodayIsoIst } from '../lib/dateTimeFormat';
 import { useAppStore } from '../store/useAppStore';
+import { MOTION_DUR, MOTION_EASE, MOTION_STAGGER, animateEntrance, useGSAP } from '../lib/motion';
+import { useModalMotion } from './ui/MotionPrimitives';
 
 export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -103,13 +105,26 @@ export const OfflineBanner: React.FC = () => {
 export const ToastHost: React.FC = () => {
   const toasts = useAppStore((s) => s.toasts);
   const dismissToast = useAppStore((s) => s.dismissToast);
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      if (!hostRef.current || toasts.length === 0) return;
+      const items = hostRef.current.querySelectorAll<HTMLElement>('[data-toast-item]');
+      const latest = items[items.length - 1];
+      if (latest) animateEntrance(latest, { y: 12, duration: MOTION_DUR.fast, ease: MOTION_EASE.primary });
+    },
+    { scope: hostRef, dependencies: [toasts.length] },
+  );
+
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-16 md:bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm">
+    <div ref={hostRef} className="fixed bottom-16 md:bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm">
       {toasts.map((t) => (
         <div
           key={t.id}
+          data-toast-item
           className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm shadow-sm ${
             t.kind === 'error'
               ? 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950 text-red-900 dark:text-red-100'
@@ -192,6 +207,9 @@ export const FocusTimerModal: React.FC = () => {
   const [category, setCategory] = useState('Deep Work');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalMotion(open, panelRef, backdropRef);
 
   const linkedTask = tasks.find((t) => t.id === taskId);
 
@@ -241,8 +259,8 @@ export const FocusTimerModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-6">
+    <div ref={backdropRef} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4">
+      <div ref={panelRef} className="w-full max-w-md rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Timer className="h-4 w-4 text-brand" />
@@ -339,6 +357,20 @@ export const FocusTimerModal: React.FC = () => {
 export const AuthScreen: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      if (!rootRef.current) return;
+      animateEntrance(rootRef.current.querySelectorAll('[data-auth-item]'), {
+        y: 12,
+        duration: MOTION_DUR.slow,
+        stagger: MOTION_STAGGER.relaxed,
+        ease: MOTION_EASE.primary,
+      });
+    },
+    { scope: rootRef },
+  );
 
   const handleSignIn = async () => {
     setBusy(true);
@@ -353,34 +385,32 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 dark:bg-stone-950 flex flex-col lg:flex-row">
+    <div ref={rootRef} className="min-h-screen bg-[var(--app-bg)] flex flex-col lg:flex-row">
       <div className="flex-1 flex flex-col justify-between p-8 lg:p-16 max-w-2xl">
-        <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-lg bg-brand text-white flex items-center justify-center font-semibold text-sm">
+        <div data-auth-item className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-lg bg-[var(--accent-lavender-soft)] border border-[var(--border-strong)] text-brand flex items-center justify-center font-display font-medium text-sm">
             L
           </div>
-          <span className="text-base font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+          <span className="font-display text-lg font-medium tracking-tight text-[var(--text-primary)]">
             LifeOS
           </span>
         </div>
 
-        <div className="my-12">
-          <h1
-            className="text-3xl sm:text-5xl font-semibold tracking-tight text-stone-900 dark:text-stone-50 leading-tight"
-            style={{ textWrap: 'balance' }}
-          >
+        <div data-auth-item className="my-12">
+          <p className="life-kicker mb-3">Personal Operating System</p>
+          <h1 className="life-title text-3xl sm:text-5xl leading-[1.1]">
             One calm workspace for your entire life.
           </h1>
-          <p className="mt-5 text-base text-stone-600 dark:text-stone-400 leading-relaxed max-w-lg">
-            Plan realistic days with an adaptive AI assistant, track Semester 4 academics, build CSE skills and freelance projects, care for your health and habits, learn Tamil and French, and reflect privately — synced across devices and available offline.
+          <p className="mt-5 text-[15px] text-[var(--text-secondary)] leading-relaxed max-w-lg">
+            Plan realistic days, track academics, grow engineering skills and projects, care for your health and daily routines, learn five languages, and reflect privately — synced across devices and ready offline.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleSignIn}
               disabled={busy}
-              className="inline-flex items-center gap-3 rounded-lg bg-brand px-6 py-3 text-sm font-medium text-white transition-opacity disabled:opacity-60"
+              className="life-btn-primary !px-6 !py-3 !text-sm disabled:opacity-60"
             >
               {busy ? 'Opening Google Sign-In...' : 'Continue with Google'}
             </button>
@@ -388,33 +418,33 @@ export const AuthScreen: React.FC = () => {
           </div>
 
           {error && (
-            <p className="mt-4 text-sm text-red-700 dark:text-red-400">{error}</p>
+            <p className="mt-4 text-sm text-[var(--accent-rose)]">{error}</p>
           )}
         </div>
 
-        <p className="text-xs text-stone-500 dark:text-stone-500">
-          Consistency over perfection · Progress over planning · Sustainable productivity over burnout
+        <p className="text-xs text-[var(--text-muted)]">
+          Consistency over perfection · Progress over planning · Calm focus over burnout
         </p>
       </div>
 
-      <div className="hidden lg:flex flex-1 bg-stone-900 text-stone-100 p-16 flex-col justify-center">
-        <div className="max-w-md space-y-8">
-          <div>
-            <p className="text-xs text-stone-400 mb-2">01. Realistic Daily Planning</p>
-            <p className="text-lg font-medium text-stone-100 leading-snug">
-              Caps focused work to your real daily capacity and respects your 23:00 bedtime target.
+      <div className="hidden lg:flex flex-1 bg-[#0c0c10] text-[#ececf2] border-l border-[var(--border-subtle)] p-16 flex-col justify-center">
+        <div className="max-w-md space-y-9">
+          <div data-auth-item>
+            <p className="font-mono-num text-xs text-[#a78bfa] mb-2">01 · Realistic Daily Planning</p>
+            <p className="font-display text-xl font-normal text-[#ececf2] leading-snug">
+              Caps focused work to your real daily capacity and protects late-night recovery.
             </p>
           </div>
-          <div className="border-t border-stone-800 pt-8">
-            <p className="text-xs text-stone-400 mb-2">02. Minimum-Day Habit Anchors</p>
-            <p className="text-lg font-medium text-stone-100 leading-snug">
-              7-minute yoga, 5-minute skincare, 2-minute haircare. Showing up counts even on low-energy days.
+          <div data-auth-item className="border-t border-white/[0.08] pt-9">
+            <p className="font-mono-num text-xs text-[#73b396] mb-2">02 · Minimum-Day Anchors</p>
+            <p className="font-display text-xl font-normal text-[#ececf2] leading-snug">
+              Short yoga, gentle skincare, and flexible windows. Showing up counts even on hectic days.
             </p>
           </div>
-          <div className="border-t border-stone-800 pt-8">
-            <p className="text-xs text-stone-400 mb-2">03. Private, Synced, Offline-Ready</p>
-            <p className="text-lg font-medium text-stone-100 leading-snug">
-              Backed by relational PostgreSQL with account-scoped privacy and local IndexedDB offline queuing.
+          <div data-auth-item className="border-t border-white/[0.08] pt-9">
+            <p className="font-mono-num text-xs text-[#d98299] mb-2">03 · Private, Synced, Offline-Ready</p>
+            <p className="font-display text-xl font-normal text-[#ececf2] leading-snug">
+              Relational PostgreSQL with PIN-locked private modules and local offline queuing.
             </p>
           </div>
         </div>

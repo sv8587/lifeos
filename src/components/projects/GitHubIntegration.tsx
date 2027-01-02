@@ -381,7 +381,7 @@ export const GitHubIntegration: React.FC = () => {
                 {timeline.slice(0, 15).map((item) => (
                   <li key={item.id} className="py-2 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="text-[10px] uppercase tracking-wider text-brand mr-2">{item.eventType.replace('_', ' ')}</span>
+                      <span className="text-[11px] font-medium capitalize text-brand mr-2">{item.eventType.replace('_', ' ')}</span>
                       <span className="truncate">{item.title}</span>
                     </div>
                     <span className="font-mono-num text-[11px] text-stone-400 shrink-0">

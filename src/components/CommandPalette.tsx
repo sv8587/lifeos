@@ -7,6 +7,7 @@ import {
   Briefcase,
   CalendarDays,
   CheckSquare,
+  Compass,
   Download,
   Droplets,
   FolderKanban,
@@ -14,15 +15,18 @@ import {
   Heart,
   Languages,
   LayoutDashboard,
+  Library,
   Lock,
   Moon,
   Plus,
   Search,
   Settings,
-  Sparkles,
   Sun,
+  Target,
   Timer,
+  TrendingUp,
   Unlock,
+  Wallet,
   X,
 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
@@ -31,6 +35,7 @@ import type { NavSection } from '../types';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { DateInput, TimeInput } from './ui/DateTimeInputs';
 import { runReminderEvaluationNow } from './ReminderEngine';
+import { useModalMotion } from './ui/MotionPrimitives';
 
 type PaletteTab = 'search' | 'capture';
 type CaptureKind = 'task' | 'event' | 'habit' | 'water' | 'checkin' | 'note';
@@ -95,6 +100,9 @@ export const CommandPalette: React.FC = () => {
   const [noteText, setNoteText] = useState('');
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalMotion(open, panelRef, backdropRef);
   const sensitiveVisible = !privacyLockEnabled || sensitiveUnlocked;
 
   useEffect(() => {
@@ -124,17 +132,20 @@ export const CommandPalette: React.FC = () => {
 
     const navItems: ActionItem[] = [
       { id: 'nav-dashboard', group: 'Modules', label: 'Dashboard', icon: LayoutDashboard, run: go('dashboard') },
-      { id: 'nav-planner', group: 'Modules', label: 'AI Planner', icon: Sparkles, run: go('planner') },
+      { id: 'nav-planner', group: 'Modules', label: 'AI Planner', icon: Compass, run: go('planner') },
       { id: 'nav-calendar', group: 'Modules', label: 'Calendar', icon: CalendarDays, run: go('calendar') },
       { id: 'nav-tasks', group: 'Modules', label: 'Tasks', icon: CheckSquare, run: go('tasks') },
       { id: 'nav-academics', group: 'Modules', label: 'Academics', icon: GraduationCap, run: go('academics') },
       { id: 'nav-career', group: 'Modules', label: 'Career & Skills', keywords: 'dsa practice interview', icon: Briefcase, run: go('career') },
+      { id: 'nav-growth', group: 'Modules', label: 'Skills & Growth', keywords: 'monthly tracks 2027 enrichment curriculum', icon: TrendingUp, run: go('growth') },
       { id: 'nav-projects', group: 'Modules', label: 'Projects', keywords: 'github commits pr', icon: FolderKanban, run: go('projects') },
+      { id: 'nav-reading', group: 'Modules', label: 'Books & Reading', keywords: 'library bookshelf quotes open library', icon: Library, run: go('reading') },
+      { id: 'nav-finance', group: 'Modules', label: 'Money & Finance', keywords: 'budget expenses income savings inr', icon: Wallet, run: go('finance') },
       { id: 'nav-health', group: 'Modules', label: 'Health & Fitness', icon: Activity, run: go('health') },
       { id: 'nav-nutrition', group: 'Modules', label: 'Nutrition & Meals', keywords: 'calories protein water mess', icon: Droplets, run: () => { openHealthTab('nutrition'); close(); } },
       { id: 'nav-cycle', group: 'Modules', label: sensitiveVisible ? 'Cycle & Period' : 'Personal check-in', keywords: 'period tracker cycle private', icon: sensitiveVisible ? Heart : Lock, run: () => { openHealthTab('cycle'); close(); } },
       { id: 'nav-habits', group: 'Modules', label: 'Habits & Care', keywords: 'skincare haircare yoga routine', icon: Heart, run: go('habits') },
-      { id: 'nav-languages', group: 'Modules', label: 'Languages', keywords: 'french duolingo', icon: Languages, run: go('languages') },
+      { id: 'nav-languages', group: 'Modules', label: 'Languages', keywords: 'french tamil sanskrit german spanish', icon: Languages, run: go('languages') },
       { id: 'nav-journal', group: 'Modules', label: sensitiveVisible ? 'Journal' : 'Private journal (Locked)', keywords: 'reflection diary', icon: sensitiveVisible ? BookOpen : Lock, run: go('journal') },
       { id: 'nav-analytics', group: 'Modules', label: 'Analytics', keywords: 'trends charts insights', icon: BarChart3, run: go('analytics') },
       { id: 'nav-settings', group: 'Modules', label: 'Settings', keywords: 'theme privacy lock notifications backup', icon: Settings, run: go('settings') },
@@ -214,7 +225,7 @@ export const CommandPalette: React.FC = () => {
             group: 'Goals',
             label: g.title,
             sublabel: `${g.progressPercent}% complete`,
-            icon: Sparkles,
+            icon: Target,
             run: go('dashboard'),
           }),
         );
@@ -399,17 +410,17 @@ export const CommandPalette: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center pt-[10vh] px-4 bg-black/45 backdrop-blur-[2px]">
+    <div ref={backdropRef} className="fixed inset-0 z-[60] flex items-start justify-center pt-[10vh] px-4 bg-black/45 backdrop-blur-[2px]">
       <div className="fixed inset-0" onClick={close} />
-      <div className="relative w-full max-w-xl rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-2xl overflow-hidden">
+      <div ref={panelRef} className="relative w-full max-w-xl rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden">
         {/* Tabs */}
-        <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 px-3 py-2 gap-2">
-          <div className="flex items-center gap-1 rounded-lg bg-stone-100 dark:bg-stone-800 p-0.5">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2 gap-2">
+          <div className="flex items-center gap-1 rounded-lg bg-[var(--surface-sunken)] p-0.5">
             <button
               type="button"
               onClick={() => setTab('search')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${
-                tab === 'search' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                tab === 'search' ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Search className="h-3.5 w-3.5" />
@@ -418,8 +429,8 @@ export const CommandPalette: React.FC = () => {
             <button
               type="button"
               onClick={() => setTab('capture')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${
-                tab === 'capture' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-sm' : 'text-stone-500'
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                tab === 'capture' ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -427,8 +438,8 @@ export const CommandPalette: React.FC = () => {
             </button>
           </div>
           <div className="flex items-center gap-2">
-            <span className="hidden sm:inline text-[10px] font-mono-num text-stone-400">Esc to close</span>
-            <button type="button" onClick={close} aria-label="Close palette" className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-1">
+            <span className="hidden sm:inline text-[10px] font-mono-num text-[var(--text-muted)]">Esc to close</span>
+            <button type="button" onClick={close} aria-label="Close palette" className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1 rounded-md">
               <X className="h-4 w-4" />
             </button>
           </div>

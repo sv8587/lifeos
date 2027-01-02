@@ -113,7 +113,7 @@ export const FoodDatabaseModal: React.FC<Props> = ({ open, foods, onClose, onUpd
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-2xl">
+      <div className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--surface)]">
         <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 px-5 py-4">
           <div>
             <h2 className="text-base font-semibold text-stone-900 dark:text-stone-50">Food database</h2>

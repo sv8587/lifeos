@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { addDays, endOfMonth, format, startOfMonth, startOfWeek } from 'date-fns';
 import { Check, ChevronLeft, ChevronRight, Plus, Trash2, Upload, X } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { formatDate, formatMonthYear, formatWeekdayDate, formatWeekdayShort, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
 import { useAppStore } from '../store/useAppStore';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 import type { CalendarEvent } from '../types';
 
 interface ExtractedRow {
@@ -25,8 +26,11 @@ export const CalendarView: React.FC = () => {
   const deleteEvent = useAppStore((s) => s.deleteEvent);
   const hydrate = useAppStore((s) => s.hydrate);
   const pushToast = useAppStore((s) => s.pushToast);
+  const setActiveNav = useAppStore((s) => s.setActiveNav);
 
   const [view, setView] = useState<'day' | 'week' | 'month' | 'agenda'>('week');
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSectionMotion(rootRef, [view]);
   const [cursor, setCursor] = useState(new Date());
   const [modalOpen, setModalOpen] = useState(false);
   const [draft, setDraft] = useState<Partial<CalendarEvent>>({
@@ -35,7 +39,7 @@ export const CalendarView: React.FC = () => {
     endTime: '19:00',
     eventType: 'flexible',
     category: 'Study',
-    color: '#0f766e',
+    color: '#6d52c7',
   });
 
   // Timetable Import Workflow
@@ -83,7 +87,7 @@ export const CalendarView: React.FC = () => {
         category: draft.category || 'Study',
         eventType: draft.eventType || 'flexible',
         location: draft.location || '',
-        color: draft.color || '#0f766e',
+        color: draft.color || '#6d52c7',
         isRecurring: Boolean(draft.isRecurring),
         isHoliday: Boolean(draft.isHoliday),
       });
@@ -159,11 +163,11 @@ export const CalendarView: React.FC = () => {
     events.filter((e) => e.date === iso).sort((a, b) => a.startTime.localeCompare(b.startTime));
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div ref={rootRef} className="space-y-5">
+      <div data-gsap-header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Calendar</h1>
-          <p className="text-sm text-stone-600 dark:text-stone-400">
+          <h1 className="life-title text-[var(--text-primary)]">Calendar</h1>
+          <p className="life-subtitle mt-1">
             {formatMonthYear(cursorIso)} · Semester 4 starts {formatDate(preferences?.collegeStartDate || '2027-01-07')}
           </p>
         </div>
@@ -179,7 +183,7 @@ export const CalendarView: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setDraft({ date: cursorIso, startTime: '18:00', endTime: '19:00', eventType: 'flexible', category: 'Study', color: '#0f766e' });
+              setDraft({ date: cursorIso, startTime: '18:00', endTime: '19:00', eventType: 'flexible', category: 'Study', color: '#6d52c7' });
               setModalOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white whitespace-nowrap"
@@ -329,7 +333,17 @@ export const CalendarView: React.FC = () => {
                     <span className="font-mono-num text-xs text-stone-500 w-24 shrink-0">{ev.startTime}–{ev.endTime}</span>
                     <span className="font-medium text-stone-900 dark:text-stone-100 truncate">{ev.title}</span>
                   </div>
-                  <span className="text-xs text-stone-500 shrink-0">{ev.source === 'timetable_import' ? 'Class' : ev.eventType}</span>
+                  <span className="text-xs text-stone-500 shrink-0">
+                    {ev.source === 'timetable_import'
+                      ? 'Class'
+                      : ev.source === 'finance_module'
+                        ? 'Finance'
+                        : ev.source === 'reading_module'
+                          ? 'Reading'
+                          : ev.source === 'growth_module'
+                            ? 'Skills'
+                            : ev.eventType}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -362,6 +376,24 @@ export const CalendarView: React.FC = () => {
               </select>
               <input placeholder="Location (optional)" value={draft.location || ''} onChange={(e) => setDraft({ ...draft, location: e.target.value })} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-2.5 py-2 text-xs" />
             </div>
+            {(draft.source === 'finance_module' || draft.source === 'reading_module' || draft.source === 'growth_module') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModalOpen(false);
+                  setActiveNav(
+                    draft.source === 'finance_module'
+                      ? 'finance'
+                      : draft.source === 'reading_module'
+                        ? 'reading'
+                        : 'growth',
+                  );
+                }}
+                className="w-full rounded-lg border border-brand/40 bg-[var(--accent-lavender-soft)]/50 px-3 py-2 text-xs font-medium text-brand hover:underline"
+              >
+                Open in {draft.source === 'finance_module' ? 'Money & Finance' : draft.source === 'reading_module' ? 'Books & Reading' : 'Skills & Growth'} →
+              </button>
+            )}
             <div className="flex items-center justify-between pt-2">
               {draft.id ? (
                 <button type="button" onClick={() => { deleteEvent(draft.id!); setModalOpen(false); }} className="text-xs text-red-600 hover:underline">Delete</button>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Bell,
   Download,
@@ -15,8 +15,10 @@ import { authFetch, logOut } from '../lib/firebase';
 import { requestBrowserNotificationPermission, sendLocalNotification } from '../lib/pwa';
 import { useAppStore } from '../store/useAppStore';
 import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 const PALETTES = [
+  { name: 'Lavender Nocturne', primary: '#6d52c7', secondary: '#3f3f46', accent: '#73b396', bg: '#f5f5f8' },
   { name: 'Calm Teal', primary: '#0f766e', secondary: '#334155', accent: '#d97706', bg: '#fafaf9' },
   { name: 'Botanical Forest', primary: '#15803d', secondary: '#3f3f46', accent: '#ca8a04', bg: '#f8faf8' },
   { name: 'Warm Terracotta', primary: '#b45309', secondary: '#44403c', accent: '#0f766e', bg: '#fbf9f5' },
@@ -324,13 +326,16 @@ export const SettingsView: React.FC = () => {
     );
   };
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSectionMotion(rootRef, []);
+
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">
+    <div ref={rootRef} className="space-y-6 max-w-4xl">
+      <div data-gsap-header>
+        <h1 className="life-title text-[var(--text-primary)]">
           Settings & Personalization
         </h1>
-        <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+        <p className="life-subtitle mt-1.5">
           Customize your identity, daily rhythm, appearance, notifications, and data
         </p>
       </div>
@@ -448,7 +453,7 @@ export const SettingsView: React.FC = () => {
             <span className="text-xs text-stone-600 dark:text-stone-400">Primary</span>
             <input
               type="color"
-              value={preferences?.primaryColor || '#0f766e'}
+              value={preferences?.primaryColor || '#6d52c7'}
               onChange={(e) => updatePreferences({ primaryColor: e.target.value })}
               className="mt-1 h-9 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-transparent p-0.5 cursor-pointer"
             />
@@ -513,7 +518,7 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* Routine & Regional */}
-      <form onSubmit={handleSaveRoutine} className="surface-card rounded-xl p-6 space-y-4">
+      <form data-gsap-reveal onSubmit={handleSaveRoutine} className="surface-card rounded-xl p-6 space-y-4">
         <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
           Daily Rhythm & AI Planning Baseline
         </h2>
@@ -626,7 +631,7 @@ export const SettingsView: React.FC = () => {
       </form>
 
       {/* Notifications */}
-      <form onSubmit={handleSaveNotifications} className="surface-card rounded-xl p-6 space-y-4">
+      <form data-gsap-reveal onSubmit={handleSaveNotifications} className="surface-card rounded-xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
             <Bell className="h-4 w-4 text-brand" />
@@ -729,7 +734,7 @@ export const SettingsView: React.FC = () => {
       </form>
 
       {/* Privacy Lock (Cycle & Journal) */}
-      <section className="surface-card rounded-xl p-6 space-y-4">
+      <section data-gsap-reveal className="surface-card rounded-xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
             <Lock className="h-4 w-4 text-brand" />
@@ -850,7 +855,7 @@ export const SettingsView: React.FC = () => {
       </section>
 
       {/* Nutrition Profile Shortcut */}
-      <div className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+      <div data-gsap-reveal className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
             Nutrition profile & mess menus
@@ -878,7 +883,7 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* Connected Modules Shortcut */}
-      <div className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+      <div data-gsap-reveal className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
             Integrations & personal routines
@@ -913,7 +918,7 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* Install & Backup */}
-      <div className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+      <div data-gsap-reveal className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
             App install & data portability

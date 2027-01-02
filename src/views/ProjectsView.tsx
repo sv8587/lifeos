@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import { GitHubIntegration } from '../components/projects/GitHubIntegration';
 import { formatDate } from '../lib/dateTimeFormat';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface Project {
   id: string;
@@ -55,6 +56,8 @@ export const ProjectsView: React.FC = () => {
   const pushToast = useAppStore((s) => s.pushToast);
   const hydrate = useAppStore((s) => s.hydrate);
   const [tab, setTab] = useState<'projects' | 'github' | 'internships' | 'freelancing' | 'ventures'>('projects');
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSectionMotion(rootRef, [tab]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [jobs, setJobs] = useState<JobApp[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -100,10 +103,10 @@ export const ProjectsView: React.FC = () => {
     .reduce((sum, p) => sum + Number(p.amount), 0);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Projects & Freelancing</h1>
-        <p className="text-sm text-stone-600 dark:text-stone-400">
+    <div ref={rootRef} className="space-y-6">
+      <div data-gsap-header>
+        <h1 className="life-title text-[var(--text-primary)]">Projects & Freelancing</h1>
+        <p className="life-subtitle mt-1.5">
           Manage software projects, internship applications, client revenue, and independent venture ideas.
         </p>
       </div>

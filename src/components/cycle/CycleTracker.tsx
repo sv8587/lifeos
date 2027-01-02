@@ -6,13 +6,13 @@ import {
   ChevronRight,
   Download,
   Droplets,
+  Eye,
   FileText,
   Lock,
   Pencil,
   Plus,
   Settings2,
   ShieldCheck,
-  Sparkles,
   Trash2,
   TrendingUp,
   X,
@@ -1267,7 +1267,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
           {/* Personalized Observations */}
           <section className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-brand" />
+              <Eye className="h-4 w-4 text-brand" />
               <h3 className="text-sm font-semibold">Personalized observations</h3>
             </div>
             <ul className="space-y-2 text-xs text-stone-700 dark:text-stone-300">

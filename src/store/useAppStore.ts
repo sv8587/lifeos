@@ -145,16 +145,20 @@ function makeClientId(prefix: string) {
 function applyThemeToDom(pref: UserPreferences | null) {
   if (!pref || typeof document === 'undefined') return;
   const root = document.documentElement;
-  if (pref.themeMode === 'dark') {
+  const isDark = pref.themeMode === 'dark';
+  if (isDark) {
     root.classList.add('dark');
   } else {
     root.classList.remove('dark');
   }
-  root.style.setProperty('--brand-primary', pref.primaryColor || '#0f766e');
-  root.style.setProperty('--brand-secondary', pref.secondaryColor || '#334155');
-  root.style.setProperty('--brand-accent', pref.accentColor || '#d97706');
-  root.style.setProperty('--app-bg', pref.themeMode === 'dark' ? '#0c0a09' : (pref.backgroundColor || '#fafaf9'));
-  root.style.setProperty('--app-font', `'${pref.fontFamily || 'Plus Jakarta Sans'}', system-ui, sans-serif`);
+  const savedPrimary = pref.primaryColor?.trim();
+  const isLegacyDefault = !savedPrimary || savedPrimary.toLowerCase() === '#0f766e';
+  const resolvedPrimary = isLegacyDefault ? (isDark ? '#a78bfa' : '#6d52c7') : savedPrimary;
+  root.style.setProperty('--brand-primary', resolvedPrimary);
+  root.style.setProperty('--brand-secondary', pref.secondaryColor || '#2e2e3d');
+  root.style.setProperty('--brand-accent', pref.accentColor || (isDark ? '#d4a359' : '#b37d35'));
+  root.style.setProperty('--app-bg', isDark ? '#0c0c10' : (pref.backgroundColor && pref.backgroundColor !== '#fafaf9' ? pref.backgroundColor : '#f5f5f8'));
+  root.style.setProperty('--app-font', `'${pref.fontFamily && pref.fontFamily !== 'Plus Jakarta Sans' ? pref.fontFamily : 'Manrope'}', 'Plus Jakarta Sans', system-ui, sans-serif`);
   root.setAttribute('data-card-style', pref.cardStyle || 'bordered');
 }
 

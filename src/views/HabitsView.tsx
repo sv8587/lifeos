@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Settings2, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
@@ -10,6 +10,7 @@ import { RoutineEngineHub } from '../components/routines/RoutineEngineHub';
 import { LifestyleOnboardingModal } from '../components/routines/LifestyleOnboardingModal';
 import type { RoutineEngineState } from '../components/routines/routineTypes';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface HobbySession {
   id: string;
@@ -31,7 +32,9 @@ export const HabitsView: React.FC = () => {
   const routineIntent = useAppStore((s) => s.routineIntent);
   const setRoutineIntent = useAppStore((s) => s.setRoutineIntent);
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<'my_routine' | 'anchors' | 'skincare' | 'haircare' | 'yoga' | 'hobbies'>('my_routine');
+  useSectionMotion(rootRef, [tab]);
   const [engineSubTab, setEngineSubTab] = useState<'today' | 'domains' | 'weekly_review' | 'progress'>('today');
   const [engineState, setEngineState] = useState<RoutineEngineState | null>(null);
   const [engineLoading, setEngineLoading] = useState(true);
@@ -129,11 +132,11 @@ export const HabitsView: React.FC = () => {
     completions.find((c) => c.habitId === habitId && c.date === today)?.mode;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div ref={rootRef} className="space-y-6">
+      <div data-gsap-header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Self-care, Habits & Hobbies</h1>
-          <p className="text-sm text-stone-600 dark:text-stone-400">
+          <h1 className="life-title text-[var(--text-primary)]">Self-care, Habits & Hobbies</h1>
+          <p className="life-subtitle mt-1">
             Minimum versions count as real completions. Showing up gently keeps consistency alive.
           </p>
         </div>

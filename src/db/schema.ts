@@ -2683,3 +2683,602 @@ export const languageTutorMessages = pgTable(
   (table) => [index('lang_tutor_user_lang_idx').on(table.userId, table.language, table.createdAt)],
 );
 
+// ---------------------------------------------------------------------------
+// Module 1: Money & Finance
+// ---------------------------------------------------------------------------
+
+export const financePreferences = pgTable('finance_preferences', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  defaultCurrency: text('default_currency').notNull().default('INR'),
+  monthlySpendingLimit: numeric('monthly_spending_limit', { precision: 12, scale: 2 }).notNull().default('5000'),
+  monthlyAllowance: numeric('monthly_allowance', { precision: 12, scale: 2 }).notNull().default('5000'),
+  monthlySavingsTarget: numeric('monthly_savings_target', { precision: 12, scale: 2 }).notNull().default('750'),
+  carryOverSavings: boolean('carry_over_savings').notNull().default(false),
+  carryOverCategories: boolean('carry_over_categories').notNull().default(false),
+  countInvestmentsAsSavings: boolean('count_investments_as_savings').notNull().default(false),
+  historicalSeeded: boolean('historical_seeded').notNull().default(false),
+  lowBudgetWarnPct: integer('low_budget_warn_pct').notNull().default(80),
+  customCategories: jsonb('custom_categories').$type<string[]>().notNull().default([]),
+  monthlyReviewDay: integer('monthly_review_day').notNull().default(28),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const financeTransactions = pgTable(
+  'finance_transactions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    type: text('type').notNull(), // income | expense
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    currency: text('currency').notNull().default('INR'),
+    category: text('category').notNull().default('Miscellaneous'),
+    subcategory: text('subcategory').notNull().default(''),
+    classification: text('classification').notNull().default('discretionary'), // essential | discretionary | transfer
+    description: text('description').notNull(),
+    originalDescription: text('original_description').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    date: text('date').notNull(), // YYYY-MM-DD
+    paymentMethod: text('payment_method').notNull().default('UPI'),
+    isRecurring: boolean('is_recurring').notNull().default(false),
+    recurrenceInterval: text('recurrence_interval').notNull().default('none'), // none | weekly | monthly | yearly
+    isSplit: boolean('is_split').notNull().default(false),
+    accountTransfer: boolean('account_transfer').notNull().default(false),
+    needsReview: boolean('needs_review').notNull().default(false),
+    receiptUrl: text('receipt_url').notNull().default(''),
+    sourceRef: text('source_ref').notNull().default('manual'),
+    importHash: text('import_hash'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('finance_tx_user_date_idx').on(table.userId, table.date),
+    index('finance_tx_user_cat_idx').on(table.userId, table.category),
+    uniqueIndex('finance_tx_user_import_hash_uq').on(table.userId, table.importHash),
+  ],
+);
+
+export const financeTransactionSplits = pgTable(
+  'finance_transaction_splits',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    transactionId: text('transaction_id')
+      .notNull()
+      .references(() => financeTransactions.id, { onDelete: 'cascade' }),
+    category: text('category').notNull(),
+    subcategory: text('subcategory').notNull().default(''),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    classification: text('classification').notNull().default('discretionary'), // essential | discretionary
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('finance_splits_tx_idx').on(table.transactionId),
+    index('finance_splits_user_idx').on(table.userId),
+  ],
+);
+
+export const financeBudgets = pgTable(
+  'finance_budgets',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    month: text('month').notNull(), // YYYY-MM
+    category: text('category').notNull(), // __monthly_overall__ or category label
+    limitAmount: numeric('limit_amount', { precision: 12, scale: 2 }).notNull(),
+    currency: text('currency').notNull().default('INR'),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('finance_budgets_user_month_cat_uq').on(table.userId, table.month, table.category),
+    index('finance_budgets_user_month_idx').on(table.userId, table.month),
+  ],
+);
+
+export const financeSavingsGoals = pgTable(
+  'finance_savings_goals',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    goalId: text('goal_id').references(() => goals.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    category: text('category').notNull().default('Custom'),
+    targetAmount: numeric('target_amount', { precision: 12, scale: 2 }).notNull(),
+    currentAmount: numeric('current_amount', { precision: 12, scale: 2 }).notNull().default('0'),
+    currency: text('currency').notNull().default('INR'),
+    targetDate: text('target_date'),
+    notes: text('notes').notNull().default(''),
+    status: text('status').notNull().default('active'), // active | completed | paused
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('finance_savings_goals_user_idx').on(table.userId)],
+);
+
+export const financeSavingsContributions = pgTable(
+  'finance_savings_contributions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    savingsGoalId: text('savings_goal_id')
+      .notNull()
+      .references(() => financeSavingsGoals.id, { onDelete: 'cascade' }),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    date: text('date').notNull(), // YYYY-MM-DD
+    note: text('note').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('finance_contrib_goal_idx').on(table.savingsGoalId),
+    index('finance_contrib_user_date_idx').on(table.userId, table.date),
+  ],
+);
+
+export const financeMonthlySavingsLogs = pgTable(
+  'finance_monthly_savings_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    month: text('month').notNull(), // YYYY-MM
+    plannedAmount: numeric('planned_amount', { precision: 12, scale: 2 }).notNull().default('750'),
+    actualSetAside: numeric('actual_set_aside', { precision: 12, scale: 2 }).notNull().default('0'),
+    investmentContribution: numeric('investment_contribution', { precision: 12, scale: 2 }).notNull().default('0'),
+    notes: text('notes').notNull().default(''),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('finance_monthly_savings_user_month_uq').on(table.userId, table.month),
+    index('finance_monthly_savings_user_idx').on(table.userId),
+  ],
+);
+
+export const financeCollegeExpenses = pgTable(
+  'finance_college_expenses',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    academicYear: text('academic_year').notNull(), // Year 1, Year 2, Year 3, Year 4
+    semester: text('semester').notNull().default('Annual'),
+    category: text('category').notNull(), // Tuition | Exams | Hostel | Laundry | Travel | Personal | Other
+    description: text('description').notNull(),
+    amount: numeric('amount', { precision: 12, scale: 2 }), // nullable for not_recorded
+    currency: text('currency').notNull().default('INR'),
+    status: text('status').notNull().default('paid'), // paid | pending | overdue | not_recorded
+    paymentDate: text('payment_date'), // YYYY-MM-DD
+    dueDate: text('due_date'), // YYYY-MM-DD
+    isTravelAggregate: boolean('is_travel_aggregate').notNull().default(false),
+    receiptUrl: text('receipt_url').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    sourceRef: text('source_ref').notNull().default('manual'),
+    importHash: text('import_hash'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('finance_college_user_year_idx').on(table.userId, table.academicYear),
+    uniqueIndex('finance_college_user_hash_uq').on(table.userId, table.importHash),
+  ],
+);
+
+export const financeTravelExpenses = pgTable(
+  'finance_travel_expenses',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    academicYear: text('academic_year').notNull(), // Year 1, Year 2, etc.
+    route: text('route').notNull(), // AMD-MAA | MAA-AMD | custom
+    origin: text('origin').notNull().default('AMD'),
+    destination: text('destination').notNull().default('MAA'),
+    airline: text('airline').notNull().default(''),
+    bookingDate: text('booking_date'), // YYYY-MM-DD
+    travelDate: text('travel_date'), // YYYY-MM-DD
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    currency: text('currency').notNull().default('INR'),
+    status: text('status').notNull().default('completed'), // booked | completed | cancelled | summary
+    tripGroupId: text('trip_group_id').notNull().default(''),
+    receiptUrl: text('receipt_url').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    sourceRef: text('source_ref').notNull().default('manual'),
+    importHash: text('import_hash'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('finance_travel_user_year_idx').on(table.userId, table.academicYear),
+    uniqueIndex('finance_travel_user_hash_uq').on(table.userId, table.importHash),
+  ],
+);
+
+export const financeInvestments = pgTable(
+  'finance_investments',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    symbol: text('symbol').notNull().default(''),
+    assetType: text('asset_type').notNull(), // stock | mutual_fund | crypto | fixed_deposit | bank_balance | cash | other
+    quantity: numeric('quantity', { precision: 14, scale: 4 }).notNull().default('1'),
+    purchaseAmount: numeric('purchase_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+    currentValue: numeric('current_value', { precision: 14, scale: 2 }).notNull().default('0'),
+    purchaseDate: text('purchase_date'), // YYYY-MM-DD
+    saleDate: text('sale_date'), // YYYY-MM-DD
+    realizedGainLoss: numeric('realized_gain_loss', { precision: 14, scale: 2 }).notNull().default('0'),
+    institution: text('institution').notNull().default(''),
+    lastValuatedAt: text('last_valuated_at'), // YYYY-MM-DD
+    notes: text('notes').notNull().default(''),
+    sourceRef: text('source_ref').notNull().default('manual'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('finance_investments_user_type_idx').on(table.userId, table.assetType)],
+);
+
+export const financeLiabilities = pgTable(
+  'finance_liabilities',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    liabilityType: text('liability_type').notNull().default('other'), // loan | credit_card | payable | other
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull().default('0'),
+    interestRate: numeric('interest_rate', { precision: 5, scale: 2 }).notNull().default('0'),
+    dueDate: text('due_date'), // YYYY-MM-DD
+    lastUpdatedAt: text('last_updated_at'), // YYYY-MM-DD
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('finance_liabilities_user_idx').on(table.userId)],
+);
+
+export const financeNetWorthSnapshots = pgTable(
+  'finance_net_worth_snapshots',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD
+    totalAssets: numeric('total_assets', { precision: 14, scale: 2 }).notNull(),
+    totalLiabilities: numeric('total_liabilities', { precision: 14, scale: 2 }).notNull().default('0'),
+    netWorth: numeric('net_worth', { precision: 14, scale: 2 }).notNull(),
+    investmentsValue: numeric('investments_value', { precision: 14, scale: 2 }).notNull().default('0'),
+    cashAndBank: numeric('cash_and_bank', { precision: 14, scale: 2 }).notNull().default('0'),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('finance_nw_snap_user_date_uq').on(table.userId, table.date),
+    index('finance_nw_snap_user_idx').on(table.userId),
+  ],
+);
+
+export const financeLargePurchases = pgTable(
+  'finance_large_purchases',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    currency: text('currency').notNull().default('INR'),
+    purchaseDate: text('purchase_date').notNull(), // YYYY-MM-DD
+    category: text('category').notNull().default('Electronics'),
+    reason: text('reason').notNull().default(''),
+    paymentSource: text('payment_source').notNull().default('Bank Transfer'),
+    includedInAllowance: boolean('included_in_allowance').notNull().default(false),
+    receiptUrl: text('receipt_url').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    sourceRef: text('source_ref').notNull().default('manual'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('finance_large_purchases_user_date_idx').on(table.userId, table.purchaseDate)],
+);
+
+// ---------------------------------------------------------------------------
+// Module 2: Books & Reading Tracker
+// ---------------------------------------------------------------------------
+
+export const readingGoals = pgTable('reading_goals', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => profiles.uid, { onDelete: 'cascade' }),
+  annualBookTarget: integer('annual_book_target').notNull().default(12),
+  monthlyBookTarget: integer('monthly_book_target').notNull().default(1),
+  dailyPagesTarget: integer('daily_pages_target').notNull().default(20),
+  dailyMinutesTarget: integer('daily_minutes_target').notNull().default(30),
+  linkedGoalId: text('linked_goal_id').references(() => goals.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const books = pgTable(
+  'books',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    author: text('author').notNull().default(''),
+    coverUrl: text('cover_url').notNull().default(''),
+    genre: text('genre').notNull().default('General'),
+    isbn: text('isbn').notNull().default(''),
+    publisher: text('publisher').notNull().default(''),
+    publishedYear: text('published_year').notNull().default(''),
+    totalPages: integer('total_pages').notNull().default(0),
+    currentPage: integer('current_page').notNull().default(0),
+    status: text('status').notNull().default('want_to_read'), // want_to_read | currently_reading | completed | on_hold | abandoned
+    startDate: text('start_date'),
+    completionDate: text('completion_date'),
+    rating: numeric('rating', { precision: 3, scale: 1 }),
+    review: text('review').notNull().default(''),
+    externalSource: text('external_source').notNull().default('manual'), // manual | open_library | google_books
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('books_user_title_author_uq').on(table.userId, table.title, table.author),
+    index('books_user_status_idx').on(table.userId, table.status),
+  ],
+);
+
+export const readingSessions = pgTable(
+  'reading_sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD
+    startPage: integer('start_page').notNull().default(0),
+    endPage: integer('end_page').notNull().default(0),
+    pagesRead: integer('pages_read').notNull().default(0),
+    durationMinutes: integer('duration_minutes').notNull().default(0),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('reading_sessions_user_date_idx').on(table.userId, table.date),
+    index('reading_sessions_book_idx').on(table.bookId),
+  ],
+);
+
+export const bookNotes = pgTable(
+  'book_notes',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    noteType: text('note_type').notNull().default('note'), // note | quote
+    content: text('content').notNull(),
+    pageNumber: integer('page_number'),
+    chapter: text('chapter').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('book_notes_book_idx').on(table.bookId),
+    index('book_notes_user_idx').on(table.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Module 3: Skills & Personal Growth (Two-Track Monthly System + Library)
+// ---------------------------------------------------------------------------
+
+export interface MonthlyWeekActivity {
+  id: string;
+  title: string;
+  kind: 'lesson' | 'exercise' | 'project' | 'reading' | 'reflection' | 'assessment';
+  estimatedMinutes: number;
+  completed: boolean;
+}
+
+export interface MonthlyWeekPlan {
+  weekNumber: 1 | 2 | 3 | 4;
+  title: string;
+  objective: string;
+  topics: string[];
+  activities: MonthlyWeekActivity[];
+  resources: Array<{ title: string; url: string; type: string }>;
+  practicalExercise: string;
+  milestone: string;
+  milestoneCompleted: boolean;
+}
+
+export interface MonthlyTrackResource {
+  id: string;
+  title: string;
+  url: string;
+  type: 'doc' | 'course' | 'book' | 'video' | 'documentary' | 'article' | 'repo' | 'exercise' | 'certification';
+  completed: boolean;
+  notes: string;
+}
+
+export const growthSkills = pgTable(
+  'growth_skills',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    category: text('category').notNull().default('Software Development'),
+    trackKind: text('track_kind').notNull().default('academic'), // academic | non_academic
+    linkedLanguageTrackId: text('linked_language_track_id').references(() => languageTracks.id, {
+      onDelete: 'set null',
+    }),
+    linkedGoalId: text('linked_goal_id').references(() => goals.id, { onDelete: 'set null' }),
+    currentLevel: text('current_level').notNull().default('Not Started'),
+    targetLevel: text('target_level').notNull().default('Intermediate'),
+    status: text('status').notNull().default('not_started'), // not_started | in_progress | paused | completed | abandoned
+    stage: text('stage').notNull().default('Beginner'), // Beginner | Intermediate | Advanced | Practical Application
+    difficulty: text('difficulty').notNull().default('foundational'), // foundational | intermediate | advanced
+    startDate: text('start_date'),
+    targetDate: text('target_date'),
+    plannedHours: numeric('planned_hours', { precision: 6, scale: 1 }).notNull().default('12'),
+    actualHours: numeric('actual_hours', { precision: 6, scale: 1 }).notNull().default('0'),
+    lessonsCompleted: integer('lessons_completed').notNull().default(0),
+    lessonsTotal: integer('lessons_total').notNull().default(0),
+    progressPercent: integer('progress_percent').notNull().default(0),
+    completionEvidence: text('completion_evidence').notNull().default(''),
+    certifications: text('certifications').notNull().default(''),
+    assessmentNotes: text('assessment_notes').notNull().default(''),
+    selfAssessedProficiency: integer('self_assessed_proficiency'), // 1..5 nullable
+    notes: text('notes').notNull().default(''),
+    isSuggested: boolean('is_suggested').notNull().default(false),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('growth_skills_user_name_uq').on(table.userId, table.name),
+    index('growth_skills_user_cat_idx').on(table.userId, table.category),
+  ],
+);
+
+export const growthSkillMilestones = pgTable(
+  'growth_skill_milestones',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    skillId: text('skill_id')
+      .notNull()
+      .references(() => growthSkills.id, { onDelete: 'cascade' }),
+    stage: text('stage').notNull().default('Beginner'), // Beginner | Intermediate | Advanced | Practical Application
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    itemType: text('item_type').notNull().default('milestone'), // lesson | milestone | practice | project | assessment | experiment | reflection
+    dueDate: text('due_date'),
+    weekNumber: integer('week_number'),
+    completed: boolean('completed').notNull().default(false),
+    completedAt: timestamp('completed_at'),
+    evidenceUrl: text('evidence_url').notNull().default(''),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('growth_milestones_skill_idx').on(table.skillId)],
+);
+
+export const growthSkillResources = pgTable(
+  'growth_skill_resources',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    skillId: text('skill_id')
+      .notNull()
+      .references(() => growthSkills.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    resourceType: text('resource_type').notNull().default('doc'),
+    url: text('url').notNull().default(''),
+    completed: boolean('completed').notNull().default(false),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('growth_resources_skill_idx').on(table.skillId)],
+);
+
+export const growthMonthlyTracks = pgTable(
+  'growth_monthly_tracks',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    year: integer('year').notNull().default(2027),
+    month: integer('month').notNull(), // 1..12
+    trackKind: text('track_kind').notNull(), // academic | non_academic
+    skillId: text('skill_id').references(() => growthSkills.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    category: text('category').notNull(),
+    learningObjective: text('learning_objective').notNull().default(''),
+    difficulty: text('difficulty').notNull().default('foundational'), // foundational | intermediate | advanced
+    weeklyTargetHours: numeric('weekly_target_hours', { precision: 4, scale: 1 }).notNull().default('3'),
+    plannedHours: numeric('planned_hours', { precision: 5, scale: 1 }).notNull().default('12'),
+    actualHours: numeric('actual_hours', { precision: 5, scale: 1 }).notNull().default('0'),
+    status: text('status').notNull().default('upcoming'), // upcoming | active | paused | completed | carried_forward
+    carriedFromMonth: text('carried_from_month'),
+    finalProjectTitle: text('final_project_title').notNull().default(''),
+    finalProjectDescription: text('final_project_description').notNull().default(''),
+    finalProjectCompleted: boolean('final_project_completed').notNull().default(false),
+    finalProjectEvidence: text('final_project_evidence').notNull().default(''),
+    finalAssessmentPrompt: text('final_assessment_prompt').notNull().default(''),
+    finalAssessmentResponse: text('final_assessment_response').notNull().default(''),
+    selfAssessedProficiency: integer('self_assessed_proficiency'), // 1..5 nullable
+    reflectionQuestions: jsonb('reflection_questions').$type<string[]>().notNull().default([]),
+    reflectionNotes: text('reflection_notes').notNull().default(''),
+    completionCriteria: text('completion_criteria').notNull().default(''),
+    weeks: jsonb('weeks').$type<MonthlyWeekPlan[]>().notNull().default([]),
+    resources: jsonb('resources').$type<MonthlyTrackResource[]>().notNull().default([]),
+    progressPercent: integer('progress_percent').notNull().default(0),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('growth_monthly_tracks_user_ym_kind_uq').on(table.userId, table.year, table.month, table.trackKind),
+    index('growth_monthly_tracks_user_year_idx').on(table.userId, table.year),
+  ],
+);
+
+export const growthLearningLogs = pgTable(
+  'growth_learning_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    skillId: text('skill_id').references(() => growthSkills.id, { onDelete: 'set null' }),
+    monthlyTrackId: text('monthly_track_id').references(() => growthMonthlyTracks.id, { onDelete: 'set null' }),
+    trackKind: text('track_kind').notNull().default('academic'), // academic | non_academic
+    date: text('date').notNull(), // YYYY-MM-DD
+    durationMinutes: integer('duration_minutes').notNull().default(30),
+    topic: text('topic').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('growth_learning_logs_user_date_idx').on(table.userId, table.date),
+    index('growth_learning_logs_track_idx').on(table.monthlyTrackId),
+  ],
+);
+
+
+

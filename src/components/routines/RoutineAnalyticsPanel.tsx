@@ -113,7 +113,12 @@ export const RoutineAnalyticsPanel: React.FC<Props> = ({
     }
   };
 
-  const primaryColor = preferences?.primaryColor || '#7e22ce';
+  const primaryColor =
+    preferences?.primaryColor && preferences.primaryColor.toLowerCase() !== '#0f766e'
+      ? preferences.primaryColor
+      : preferences?.themeMode === 'light'
+        ? '#6d52c7'
+        : '#a78bfa';
 
   return (
     <div className="space-y-4">

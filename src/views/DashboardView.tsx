@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -30,6 +30,13 @@ import { TodayRoutineWidget } from '../components/routines/TodayRoutineWidget';
 import { authFetch } from '../lib/firebase';
 import { formatDate, formatWeekdayDate, formatWeekdayShort, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { useAppStore } from '../store/useAppStore';
+import {
+  AnimatedNumber,
+  useModalMotion,
+  usePopoverMotion,
+  useSectionMotion,
+} from '../components/ui/MotionPrimitives';
+import { MOTION_DUR, MOTION_EASE, gsap, prefersReducedMotion } from '../lib/motion';
 import type { DashboardWidgetConfig } from '../types';
 
 interface DashboardSummary {
@@ -108,8 +115,11 @@ const DEFAULT_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'habits', label: 'Daily Anchors & Care', visible: true, size: 'md', order: 6 },
   { id: 'progress', label: 'Career & Academic Progress', visible: true, size: 'md', order: 7 },
   { id: 'goals', label: 'Goals & Milestones', visible: true, size: 'md', order: 8 },
-  { id: 'journal', label: 'Daily Reflection', visible: true, size: 'md', order: 9 },
-  { id: 'focus', label: 'Weekly Focus', visible: true, size: 'md', order: 10 },
+  { id: 'finance_summary', label: 'Money & Budget', visible: true, size: 'sm', order: 9 },
+  { id: 'reading_progress', label: 'Reading Progress', visible: true, size: 'sm', order: 10 },
+  { id: 'growth_focus', label: 'Monthly Skill Tracks', visible: true, size: 'md', order: 11 },
+  { id: 'journal', label: 'Daily Reflection', visible: true, size: 'md', order: 12 },
+  { id: 'focus', label: 'Weekly Focus', visible: true, size: 'md', order: 13 },
 ];
 
 const QUICK_MOODS = ['Calm', 'Focused', 'Tired', 'Balanced', 'Low', 'Energized'];
@@ -160,6 +170,11 @@ export const DashboardView: React.FC = () => {
   const [checkInMood, setCheckInMood] = useState('');
   const [checkInEnergy, setCheckInEnergy] = useState<number | null>(null);
   const [savingCheckIn, setSavingCheckIn] = useState(false);
+  const [lifeSnap, setLifeSnap] = useState<{
+    finance?: { currency: string; expenses: number; remaining: number | null; budgetPct: number | null };
+    reading?: { completedYear: number; annualTarget: number; currentBook: string | null; currentPct: number };
+    growth?: { monthName: string; academicTitle: string; academicPct: number; nonAcadTitle: string; nonAcadPct: number; totalHours: number; upcomingMilestone: string | null };
+  }>({});
 
   const [aiNote, setAiNote] = useState('');
   const [loadingAi, setLoadingAi] = useState(false);
@@ -171,6 +186,16 @@ export const DashboardView: React.FC = () => {
   const [qcMood, setQcMood] = useState('');
   const [qcEnergy, setQcEnergy] = useState<number | null>(null);
   const [savingQc, setSavingQc] = useState(false);
+
+  const dashRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const customizerRef = useRef<HTMLDivElement>(null);
+  const qcBackdropRef = useRef<HTMLDivElement>(null);
+  const qcPanelRef = useRef<HTMLDivElement>(null);
+
+  useSectionMotion(dashRef, [], { animateCardsFallback: false });
+  usePopoverMotion(customizing, customizerRef);
+  useModalMotion(quickCycleOpen, qcPanelRef, qcBackdropRef);
 
   const now = new Date();
   const today = getTodayIsoIst(now);
@@ -203,6 +228,54 @@ export const DashboardView: React.FC = () => {
   useEffect(() => {
     loadSummary();
   }, [loadSummary]);
+
+  useEffect(() => {
+    let active = true;
+    const monthKey = today.slice(0, 7);
+    const yearNum = Number(today.slice(0, 4)) || 2027;
+    const monthNum = Number(today.slice(5, 7)) || 1;
+    Promise.allSettled([
+      authFetch(`/api/finance/overview?month=${monthKey}`).then((r) => (r.ok ? r.json() : null)),
+      authFetch(`/api/reading/overview?year=${yearNum}`).then((r) => (r.ok ? r.json() : null)),
+      authFetch(`/api/growth/overview?year=2027&month=${monthNum}`).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([finR, readR, growR]) => {
+      if (!active) return;
+      const fin = finR.status === 'fulfilled' ? finR.value : null;
+      const read = readR.status === 'fulfilled' ? readR.value : null;
+      const grow = growR.status === 'fulfilled' ? growR.value : null;
+      const curBook = read?.books?.find((b: { status: string }) => b.status === 'currently_reading') || null;
+      setLifeSnap({
+        finance: fin
+          ? {
+              currency: fin.preferences?.defaultCurrency || 'INR',
+              expenses: fin.summary?.expense ?? 0,
+              remaining: fin.budgetUtilization?.overall?.remaining ?? null,
+              budgetPct: fin.budgetUtilization?.overall?.pct ?? null,
+            }
+          : undefined,
+        reading: read
+          ? {
+              completedYear: read.insights?.completedThisYearCount ?? 0,
+              annualTarget: read.goals?.annualBookTarget ?? 12,
+              currentBook: curBook?.title || null,
+              currentPct: curBook?.progressPct ?? 0,
+            }
+          : undefined,
+        growth: grow
+          ? {
+              monthName: grow.activeMonth?.monthName || '',
+              academicTitle: grow.activeMonth?.academic?.title || '—',
+              academicPct: grow.activeMonth?.academic?.progressPercent ?? 0,
+              nonAcadTitle: grow.activeMonth?.nonAcademic?.title || '—',
+              nonAcadPct: grow.activeMonth?.nonAcademic?.progressPercent ?? 0,
+              totalHours: grow.kpis?.totalLearningHours ?? 0,
+              upcomingMilestone: grow.upcomingMilestones?.[0]?.title || null,
+            }
+          : undefined,
+      });
+    });
+    return () => { active = false; };
+  }, [today]);
 
   const saveDailyCheckIn = async (overrides?: { intention?: string; mood?: string; energyLevel?: number | null }) => {
     setSavingCheckIn(true);
@@ -356,6 +429,18 @@ export const DashboardView: React.FC = () => {
     const copy = [...widgets];
     [copy[idx], copy[swap]] = [copy[swap], copy[idx]];
     saveWidgets(copy);
+    if (!prefersReducedMotion() && gridRef.current) {
+      requestAnimationFrame(() => {
+        const el = gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${id}"]`);
+        if (el) {
+          gsap.fromTo(
+            el,
+            { opacity: 0.72, y: dir * -10 },
+            { opacity: 1, y: 0, duration: MOTION_DUR.fast, ease: MOTION_EASE.primary, clearProps: 'transform,opacity' },
+          );
+        }
+      });
+    }
   };
 
   const toggleWidget = (id: string) => {
@@ -404,19 +489,19 @@ export const DashboardView: React.FC = () => {
         : 0;
 
   return (
-    <div className={compact ? 'space-y-4' : 'space-y-6'}>
+    <div ref={dashRef} className={compact ? 'space-y-4' : 'space-y-6'}>
       {/* Welcome header & actions */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <div data-gsap-header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between pb-1">
         <div className="min-w-0">
-          <p className="text-xs text-stone-500 dark:text-stone-400">
+          <p className="text-xs text-[var(--text-muted)] font-mono-num">
             {dateLabel}
-            <span className="mx-1.5" aria-hidden="true">·</span>
-            Semester 4 starts {formatDate(preferences?.collegeStartDate || '2027-01-07')}
+            <span className="mx-1.5 opacity-50" aria-hidden="true">·</span>
+            <span className="font-sans">Semester 4 starts</span> {formatDate(preferences?.collegeStartDate || '2027-01-07')}
           </p>
-          <h1 className="mt-0.5 text-2xl sm:text-3xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">
+          <h1 className="life-title mt-1.5 text-[var(--text-primary)]">
             {greeting}, {profile?.displayName || 'Student'}
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-stone-600 dark:text-stone-400 max-w-2xl">
+          <p className="life-subtitle mt-1.5 max-w-2xl">
             {aiNote || 'Consistency over perfection. Focus on what moves today forward while protecting your rest.'}
           </p>
         </div>
@@ -426,14 +511,14 @@ export const DashboardView: React.FC = () => {
             type="button"
             onClick={handleGenerateGreeting}
             disabled={loadingAi}
-            className="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
+            className="life-btn-secondary px-3 py-1.5 text-xs whitespace-nowrap"
           >
             {loadingAi ? 'Checking in...' : 'Daily AI check-in'}
           </button>
           <button
             type="button"
             onClick={() => setCustomizing((c) => !c)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap"
+            className="life-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             Customize
@@ -441,7 +526,7 @@ export const DashboardView: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveNav('planner')}
-            className="px-3.5 py-1.5 rounded-lg bg-brand text-xs font-medium text-white whitespace-nowrap"
+            className="life-btn-primary px-3.5 py-1.5 text-xs whitespace-nowrap"
           >
             Plan with AI
           </button>
@@ -449,8 +534,8 @@ export const DashboardView: React.FC = () => {
       </div>
 
       {/* DB-backed Daily Check-In + Quick Task Capture */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div className="lg:col-span-7 surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 space-y-2">
+      <div data-gsap-stagger className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-subtle)]">
+        <div className="lg:col-span-7 px-4 py-3 space-y-2.5">
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -458,7 +543,7 @@ export const DashboardView: React.FC = () => {
               onChange={(e) => setIntention(e.target.value)}
               onBlur={() => saveDailyCheckIn()}
               placeholder="Today's intention (saved to your account)..."
-              className="flex-1 bg-transparent text-xs sm:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none"
+              className="flex-1 bg-transparent text-xs sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
             <button
               type="button"
@@ -469,9 +554,9 @@ export const DashboardView: React.FC = () => {
               {savingCheckIn ? 'Saving...' : 'Save'}
             </button>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-stone-100 dark:border-stone-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
             <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[11px] text-stone-500 mr-1">Mood:</span>
+              <span className="text-[11px] text-[var(--text-muted)] mr-1">Mood</span>
               {QUICK_MOODS.map((m) => (
                 <button
                   key={m}
@@ -481,10 +566,10 @@ export const DashboardView: React.FC = () => {
                     setCheckInMood(next);
                     saveDailyCheckIn({ mood: next });
                   }}
-                  className={`rounded-md px-2 py-0.5 text-[11px] border transition-colors ${
+                  className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
                     checkInMood === m
-                      ? 'bg-brand/15 border-brand text-brand font-medium'
-                      : 'border-stone-200 dark:border-stone-700 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'
+                      ? 'bg-brand/15 text-brand font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
                   }`}
                 >
                   {m}
@@ -492,7 +577,7 @@ export const DashboardView: React.FC = () => {
               ))}
             </div>
             <div className="flex items-center gap-1">
-              <span className="text-[11px] text-stone-500 mr-0.5">Energy:</span>
+              <span className="text-[11px] text-[var(--text-muted)] mr-0.5">Energy</span>
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
                   key={n}
@@ -502,10 +587,10 @@ export const DashboardView: React.FC = () => {
                     setCheckInEnergy(next);
                     saveDailyCheckIn({ energyLevel: next });
                   }}
-                  className={`h-5 w-5 rounded text-[11px] font-mono-num border ${
+                  className={`h-5 w-5 rounded text-[11px] font-mono-num transition-colors ${
                     checkInEnergy === n
-                      ? 'bg-brand text-white border-brand'
-                      : 'border-stone-200 dark:border-stone-700 text-stone-500'
+                      ? 'bg-brand text-white'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
                   }`}
                 >
                   {n}
@@ -515,17 +600,17 @@ export const DashboardView: React.FC = () => {
           </div>
         </div>
 
-        <form onSubmit={handleQuickAdd} className="lg:col-span-5 flex items-center gap-2 surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3">
+        <form onSubmit={handleQuickAdd} className="lg:col-span-5 flex items-center gap-2 px-4 py-3">
           <input
             type="text"
             value={quickTask}
             onChange={(e) => setQuickTask(e.target.value)}
             placeholder="Quick capture a task..."
-            className="flex-1 bg-transparent text-xs sm:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none"
+            className="flex-1 bg-transparent text-xs sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <button
             type="submit"
-            className="inline-flex items-center gap-1 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0"
+            className="life-btn-secondary inline-flex items-center gap-1 px-3 py-1.5 text-xs whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" /> Add
           </button>
@@ -534,7 +619,7 @@ export const DashboardView: React.FC = () => {
 
       {/* Widget customizer panel */}
       {customizing && (
-        <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3">
+        <div ref={customizerRef} className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Customize dashboard</h2>
@@ -577,8 +662,8 @@ export const DashboardView: React.FC = () => {
                 key={w.id}
                 className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 px-3 py-2 text-xs"
               >
-                <span className="font-medium text-stone-800 dark:text-stone-200 truncate">
-                  {w.label} <span className="text-[10px] text-stone-400 uppercase ml-1">{w.size}</span>
+                <span className="font-medium text-[var(--text-primary)] truncate">
+                  {w.label} <span className="text-[10px] text-[var(--text-muted)] font-mono-num ml-1">{w.size}</span>
                 </span>
                 <div className="flex items-center gap-1 shrink-0">
                   <button type="button" onClick={() => moveWidget(w.id, -1)} disabled={i === 0} className="p-1 disabled:opacity-30" aria-label={`Move ${w.label} up`}>
@@ -601,7 +686,7 @@ export const DashboardView: React.FC = () => {
       )}
 
       {/* Configurable Widget Grid */}
-      <div className={`grid grid-cols-1 lg:grid-cols-12 ${compact ? 'gap-3' : 'gap-4'} items-stretch`}>
+      <div ref={gridRef} className={`grid grid-cols-1 lg:grid-cols-12 ${compact ? 'gap-3' : 'gap-4'} items-stretch`}>
         {widgets
           .filter((w) => w.visible && !(w.id === 'cycle' && cycle?.showDashboardWidget === false))
           .map((w) => {
@@ -609,25 +694,57 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad}`}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] overflow-hidden`}
                 >
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                    {[
-                      { label: 'Active tasks', value: String(remainingTasks.length), sub: overdueCount ? `${overdueCount} overdue` : `${completedTasks.length} done` },
-                      { label: 'Planned focus', value: `${plannedFocusHours}h`, sub: `Cap ${preferences?.productiveHoursPerDay || 5.5}h` },
-                      { label: 'Actual focus', value: `${actualFocusHours}h`, sub: 'Logged today' },
-                      { label: 'Habits today', value: `${todayHabitsDone.size}/${habits.length}`, sub: 'Full or min' },
-                      { label: 'Assignments due', value: String(summary?.academics.pendingAssignmentsCount ?? 0), sub: 'Academics' },
-                      { label: 'Daily score', value: `${dailyScore}%`, sub: 'Rest respected' },
-                    ].map((kpi) => (
-                      <div key={kpi.label} className="min-w-0">
-                        <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">{kpi.label}</p>
-                        <p className={`mt-0.5 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold text-stone-900 dark:text-stone-50`}>
-                          {kpi.value}
-                        </p>
-                        <p className="text-[10px] text-stone-400 dark:text-stone-500 truncate">{kpi.sub}</p>
-                      </div>
-                    ))}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-[var(--border-subtle)]">
+                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">Active tasks</p>
+                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
+                        <AnimatedNumber value={remainingTasks.length} />
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">
+                        {overdueCount ? `${overdueCount} overdue` : `${completedTasks.length} done`}
+                      </p>
+                    </div>
+                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">Planned focus</p>
+                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
+                        <AnimatedNumber value={plannedFocusHours} decimals={1} suffix="h" />
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">
+                        Cap {preferences?.productiveHoursPerDay || 5.5}h
+                      </p>
+                    </div>
+                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">Actual focus</p>
+                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
+                        <AnimatedNumber value={actualFocusHours} decimals={1} suffix="h" />
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">Logged today</p>
+                    </div>
+                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">Habits today</p>
+                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
+                        <AnimatedNumber value={todayHabitsDone.size} />/{habits.length}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">Full or min</p>
+                    </div>
+                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">Assignments due</p>
+                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
+                        <AnimatedNumber value={summary?.academics.pendingAssignmentsCount ?? 0} />
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">Academics</p>
+                    </div>
+                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">Daily score</p>
+                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
+                        <AnimatedNumber value={dailyScore} suffix="%" />
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">Rest respected</p>
+                    </div>
                   </div>
                 </section>
               );
@@ -638,6 +755,8 @@ export const DashboardView: React.FC = () => {
                 return (
                   <section
                     key={w.id}
+                    data-widget-id={w.id}
+                    data-gsap-stagger
                     className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-center`}
                   >
                     <PrivacyLockCard title="Personal check-in" compact />
@@ -647,22 +766,24 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-between gap-3`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <Droplets className="h-4 w-4 text-rose-400 shrink-0" />
-                      <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Cycle overview</h2>
+                      <Droplets className="h-4 w-4 text-[#d98299] shrink-0" />
+                      <h2 className="text-sm font-semibold text-[var(--text-primary)]">Cycle overview</h2>
                     </div>
-                    <Lock className="h-3.5 w-3.5 text-stone-400 shrink-0" />
+                    <Lock className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
                   </div>
 
                   <div className="space-y-2">
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-xl font-semibold font-mono-num text-stone-900 dark:text-stone-50">
+                      <p className="text-xl font-semibold font-mono-num text-[var(--text-primary)]">
                         {cycle?.currentCycleDay ? `Day ${cycle.currentCycleDay}` : 'Not set'}
                       </p>
-                      <span className="text-[11px] text-stone-500 capitalize">
+                      <span className="text-[11px] text-[var(--text-muted)] capitalize">
                         {cycle?.periodStatus === 'period_logged'
                           ? 'Period logged'
                           : cycle?.periodStatus === 'predicted_period'
@@ -672,9 +793,10 @@ export const DashboardView: React.FC = () => {
                               : 'No prediction'}
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                    <div className="h-1 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-rose-400/80 transition-all"
+                        data-gsap-bar
+                        className="h-full rounded-full bg-[#c97388] origin-left transition-[width] duration-300"
                         style={{ width: `${cycleProgressPct}%` }}
                       />
                     </div>
@@ -713,6 +835,8 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900`}
                 >
                   <TodayRoutineWidget compact={compact} cardPad={cardPad} />
@@ -724,6 +848,8 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col`}
                 >
                   <div className="flex items-center justify-between mb-2.5">
@@ -778,6 +904,8 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col`}
                 >
                   <div className="flex items-center justify-between mb-2.5">
@@ -830,6 +958,8 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-3`}
                 >
                   <div className="flex items-center justify-between">
@@ -838,26 +968,26 @@ export const DashboardView: React.FC = () => {
                       Open Health
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                    <div className="rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 p-2.5">
-                      <p className="text-[10px] text-stone-500">Calories</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5">{summary?.nutrition.consumedCalories ?? 0}</p>
-                      <p className="text-[10px] text-stone-400">{summary?.nutrition.waterMl ?? 0} ml water</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] -mx-4 -mb-4 sm:-mx-0 sm:mb-0 sm:border sm:rounded-lg text-xs">
+                    <div className="px-3 py-2.5">
+                      <p className="text-[11px] text-[var(--text-muted)]">Calories</p>
+                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{summary?.nutrition.consumedCalories ?? 0}</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">{summary?.nutrition.waterMl ?? 0} ml water</p>
                     </div>
-                    <div className="rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 p-2.5">
-                      <p className="text-[10px] text-stone-500">Sleep (7d)</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5">{avgSleep ? `${avgSleep}h` : '—'}</p>
-                      <p className="text-[10px] text-stone-400">Target {preferences?.bedTime || '23:00'}</p>
+                    <div className="px-3 py-2.5">
+                      <p className="text-[11px] text-[var(--text-muted)]">Sleep (7d)</p>
+                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{avgSleep ? `${avgSleep}h` : '—'}</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">Target {preferences?.bedTime || '23:00'}</p>
                     </div>
-                    <div className="rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 p-2.5">
-                      <p className="text-[10px] text-stone-500">Weight</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5">{latestWeight ? `${latestWeight.weightKg} kg` : '—'}</p>
-                      <p className="text-[10px] text-stone-400">Private</p>
+                    <div className="px-3 py-2.5">
+                      <p className="text-[11px] text-[var(--text-muted)]">Weight</p>
+                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{latestWeight ? `${latestWeight.weightKg} kg` : '—'}</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">Private</p>
                     </div>
-                    <div className="rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 p-2.5">
-                      <p className="text-[10px] text-stone-500">Last activity</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5">{latestWorkout ? `${latestWorkout.durationMinutes}m` : '—'}</p>
-                      <p className="text-[10px] text-stone-400 truncate">{latestWorkout?.exerciseType || 'None logged'}</p>
+                    <div className="px-3 py-2.5">
+                      <p className="text-[11px] text-[var(--text-muted)]">Last activity</p>
+                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{latestWorkout ? `${latestWorkout.durationMinutes}m` : '—'}</p>
+                      <p className="text-[10px] text-[var(--text-muted)] truncate">{latestWorkout?.exerciseType || 'None logged'}</p>
                     </div>
                   </div>
                 </section>
@@ -868,6 +998,8 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad}`}
                 >
                   <div className="flex items-center justify-between mb-2.5">
@@ -933,6 +1065,8 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-3`}
                 >
                   <div className="flex items-center justify-between">
@@ -941,28 +1075,28 @@ export const DashboardView: React.FC = () => {
                       Explore
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                    <button type="button" onClick={() => setActiveNav('academics')} className="text-left rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 p-2.5 hover:border-brand/40">
-                      <p className="text-[10px] text-stone-500">Assignments</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5">{summary?.academics.pendingAssignmentsCount ?? 0} open</p>
-                      <p className="text-[10px] text-stone-400">{summary?.academics.upcomingExams.length ?? 0} upcoming exams</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] -mx-4 -mb-4 sm:-mx-0 sm:mb-0 sm:border sm:rounded-lg text-xs">
+                    <button type="button" onClick={() => setActiveNav('academics')} className="text-left px-3 py-2.5 hover:bg-[var(--surface-hover)] transition-colors">
+                      <p className="text-[11px] text-[var(--text-muted)]">Assignments</p>
+                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{summary?.academics.pendingAssignmentsCount ?? 0} open</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">{summary?.academics.upcomingExams.length ?? 0} upcoming exams</p>
                     </button>
-                    <button type="button" onClick={() => setActiveNav('career')} className="text-left rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 p-2.5 hover:border-brand/40">
-                      <p className="text-[10px] text-stone-500">DSA & practice</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5">{summary?.career.dsaSolved ?? 0}/{summary?.career.dsaTotal ?? 0}</p>
-                      <p className="text-[10px] text-stone-400">{summary?.career.weeklyPracticeMinutes ?? 0}m this wk</p>
+                    <button type="button" onClick={() => setActiveNav('career')} className="text-left px-3 py-2.5 hover:bg-[var(--surface-hover)] transition-colors">
+                      <p className="text-[11px] text-[var(--text-muted)]">DSA & practice</p>
+                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{summary?.career.dsaSolved ?? 0}/{summary?.career.dsaTotal ?? 0}</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">{summary?.career.weeklyPracticeMinutes ?? 0}m this wk</p>
                     </button>
-                    <button type="button" onClick={() => setActiveNav('projects')} className="text-left rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 p-2.5 hover:border-brand/40">
-                      <p className="text-[10px] text-stone-500">GitHub repos</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5">{summary?.github.trackedReposCount ?? 0}</p>
-                      <p className="text-[10px] text-stone-400">{summary?.github.openIssuesCount ?? 0} issues · {summary?.github.openPrsCount ?? 0} PRs</p>
+                    <button type="button" onClick={() => setActiveNav('projects')} className="text-left px-3 py-2.5 hover:bg-[var(--surface-hover)] transition-colors">
+                      <p className="text-[11px] text-[var(--text-muted)]">GitHub repos</p>
+                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{summary?.github.trackedReposCount ?? 0}</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">{summary?.github.openIssuesCount ?? 0} issues · {summary?.github.openPrsCount ?? 0} PRs</p>
                     </button>
-                    <button type="button" onClick={() => setActiveNav('languages')} className="text-left rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 p-2.5 hover:border-brand/40">
-                      <p className="text-[10px] text-stone-500">Languages</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5">
+                    <button type="button" onClick={() => setActiveNav('languages')} className="text-left px-3 py-2.5 hover:bg-[var(--surface-hover)] transition-colors">
+                      <p className="text-[11px] text-[var(--text-muted)]">Languages</p>
+                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">
                         {summary?.languages.reduce((a, l) => a + l.weeklyMinutes, 0) ?? 0}m
                       </p>
-                      <p className="text-[10px] text-stone-400 truncate">
+                      <p className="text-[10px] text-[var(--text-muted)] truncate">
                         {summary?.languages.map((l) => l.language).join(', ') || 'Tamil & French'}
                       </p>
                     </button>
@@ -975,6 +1109,8 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad}`}
                 >
                   <div className="flex items-center justify-between mb-2.5">
@@ -994,7 +1130,11 @@ export const DashboardView: React.FC = () => {
                             <span className="font-mono-num text-stone-500 shrink-0">{g.progressPercent}%</span>
                           </div>
                           <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
-                            <div className="h-full bg-brand rounded-full" style={{ width: `${g.progressPercent}%` }} />
+                            <div
+                              data-gsap-bar
+                              className="h-full bg-brand rounded-full origin-left"
+                              style={{ width: `${g.progressPercent}%` }}
+                            />
                           </div>
                         </div>
                       ))
@@ -1009,11 +1149,102 @@ export const DashboardView: React.FC = () => {
               );
             }
 
+            if (w.id === 'finance_summary') {
+              const sym = lifeSnap.finance?.currency === 'USD' ? '$' : lifeSnap.finance?.currency === 'EUR' ? '€' : lifeSnap.finance?.currency === 'GBP' ? '£' : '₹';
+              return (
+                <section
+                  key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Money & budget</h2>
+                    <button type="button" onClick={() => setActiveNav('finance')} className="text-xs text-brand hover:underline">Open</button>
+                  </div>
+                  <div className="space-y-1 text-xs">
+                    <p className="text-[var(--text-muted)]">Spent this month</p>
+                    <p className="text-lg font-semibold font-mono-num">
+                      {sym}{Math.round(lifeSnap.finance?.expenses ?? 0).toLocaleString('en-IN')}
+                    </p>
+                    <p className="text-[11px] font-mono-num text-[var(--text-muted)]">
+                      {lifeSnap.finance?.remaining !== null && lifeSnap.finance?.remaining !== undefined
+                        ? `Budget left: ${sym}${Math.round(lifeSnap.finance.remaining).toLocaleString('en-IN')} (${lifeSnap.finance.budgetPct ?? 0}%)`
+                        : 'Set a monthly budget limit'}
+                    </p>
+                  </div>
+                </section>
+              );
+            }
+
+            if (w.id === 'reading_progress') {
+              const r = lifeSnap.reading;
+              const pct = r && r.annualTarget > 0 ? Math.min(100, Math.round((r.completedYear / r.annualTarget) * 100)) : 0;
+              return (
+                <section
+                  key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Reading progress</h2>
+                    <button type="button" onClick={() => setActiveNav('reading')} className="text-xs text-brand hover:underline">Shelf</button>
+                  </div>
+                  <div className="space-y-1.5 text-xs">
+                    <p className="font-medium truncate">{r?.currentBook || 'No book active yet'}</p>
+                    <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                      <div className="h-full bg-brand rounded-full" style={{ width: `${r?.currentBook ? r.currentPct : pct}%` }} />
+                    </div>
+                    <p className="text-[11px] font-mono-num text-[var(--text-muted)]">
+                      {r?.completedYear ?? 0}/{r?.annualTarget ?? 12} books this year{r?.currentBook ? ` · ${r.currentPct}% done` : ''}
+                    </p>
+                  </div>
+                </section>
+              );
+            }
+
+            if (w.id === 'growth_focus') {
+              const g = lifeSnap.growth;
+              return (
+                <section
+                  key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-3`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                      Monthly skills {g?.monthName ? `· ${g.monthName}` : ''}
+                    </h2>
+                    <button type="button" onClick={() => setActiveNav('growth')} className="text-xs text-brand hover:underline">Workspace</button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-2.5 space-y-1">
+                      <p className="text-[10px] font-medium text-brand">Academic</p>
+                      <p className="font-medium truncate">{g?.academicTitle || '—'}</p>
+                      <p className="font-mono-num text-[11px] text-[var(--text-muted)]">{g?.academicPct ?? 0}% complete</p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-2.5 space-y-1">
+                      <p className="text-[10px] font-medium text-amber-600 dark:text-amber-400">Enrichment</p>
+                      <p className="font-medium truncate">{g?.nonAcadTitle || '—'}</p>
+                      <p className="font-mono-num text-[11px] text-[var(--text-muted)]">{g?.nonAcadPct ?? 0}% complete</p>
+                    </div>
+                  </div>
+                  <p className="text-[11px] font-mono-num text-[var(--text-muted)]">
+                    Total logged: {g?.totalHours ?? 0}h{g?.upcomingMilestone ? ` · Next: ${g.upcomingMilestone}` : ''}
+                  </p>
+                </section>
+              );
+            }
+
             if (w.id === 'journal') {
               if (sensitiveLocked) {
                 return (
                   <section
                     key={w.id}
+                    data-widget-id={w.id}
+                    data-gsap-stagger
                     className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-center`}
                   >
                     <PrivacyLockCard title="Private reflection" compact />
@@ -1023,6 +1254,8 @@ export const DashboardView: React.FC = () => {
               return (
                 <section
                   key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
                   className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-between gap-3`}
                 >
                   <div className="flex items-center justify-between">
@@ -1051,6 +1284,8 @@ export const DashboardView: React.FC = () => {
             return (
               <section
                 key={w.id}
+                data-widget-id={w.id}
+                data-gsap-stagger
                 className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad}`}
               >
                 <div className="flex items-center justify-between mb-2">
@@ -1062,10 +1297,31 @@ export const DashboardView: React.FC = () => {
                 <div className={compact ? 'h-36' : 'h-48'}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={weeklyFocusData}>
-                      <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#78716c' }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 10, fill: '#78716c' }} axisLine={false} tickLine={false} width={28} />
-                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                      <Bar dataKey="minutes" fill={preferences?.primaryColor || '#7e22ce'} radius={[4, 4, 0, 0]} />
+                      <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} width={28} />
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: 8,
+                          fontSize: 12,
+                          backgroundColor: 'var(--surface-elevated)',
+                          borderColor: 'var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                      <Bar
+                        dataKey="minutes"
+                        fill={
+                          preferences?.primaryColor && preferences.primaryColor.toLowerCase() !== '#0f766e'
+                            ? preferences.primaryColor
+                            : preferences?.themeMode === 'light'
+                              ? '#6d52c7'
+                              : '#a78bfa'
+                        }
+                        radius={[3, 3, 0, 0]}
+                        isAnimationActive={!prefersReducedMotion()}
+                        animationDuration={550}
+                        animationEasing="ease-out"
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -1076,8 +1332,8 @@ export const DashboardView: React.FC = () => {
 
       {/* Inline Compact Cycle Quick Log Modal */}
       {quickCycleOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4 shadow-xl">
+        <div ref={qcBackdropRef} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div ref={qcPanelRef} className="w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold">Quick cycle check-in</h3>

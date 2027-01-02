@@ -180,7 +180,7 @@ export const DateInput: React.FC<DateInputProps> = ({
       </button>
 
       {open && (
-        <div className="fixed sm:absolute z-[70] left-1/2 sm:left-auto sm:right-0 -translate-x-1/2 sm:translate-x-0 top-1/2 sm:top-full -translate-y-1/2 sm:translate-y-0 mt-0 sm:mt-1.5 w-64 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-xl p-3 text-xs">
+        <div className="fixed sm:absolute z-[70] left-1/2 sm:left-auto sm:right-0 -translate-x-1/2 sm:translate-x-0 top-1/2 sm:top-full -translate-y-1/2 sm:translate-y-0 mt-0 sm:mt-1.5 w-64 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-xs">
           <div className="flex items-center justify-between mb-2">
             <button
               type="button"
@@ -380,8 +380,8 @@ export const TimeInput: React.FC<TimeInputProps> = ({
       </button>
 
       {open && (
-        <div className="fixed sm:absolute z-[70] left-1/2 sm:left-auto sm:right-0 -translate-x-1/2 sm:translate-x-0 top-1/2 sm:top-full -translate-y-1/2 sm:translate-y-0 mt-0 sm:mt-1.5 w-48 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-xl p-2.5 text-xs">
-          <p className="text-[10px] uppercase tracking-wider text-stone-400 px-1 mb-1.5">24-hour time (HH:mm)</p>
+        <div className="fixed sm:absolute z-[70] left-1/2 sm:left-auto sm:right-0 -translate-x-1/2 sm:translate-x-0 top-1/2 sm:top-full -translate-y-1/2 sm:translate-y-0 mt-0 sm:mt-1.5 w-48 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-2.5 text-xs">
+          <p className="text-[11px] font-medium text-[var(--text-muted)] px-1 mb-1.5">24-hour time (HH:mm)</p>
           <div className="grid grid-cols-2 gap-1.5 h-44">
             <div className="overflow-y-auto space-y-0.5 pr-1 border-r border-stone-100 dark:border-stone-800">
               {HOURS_24.map((h) => (

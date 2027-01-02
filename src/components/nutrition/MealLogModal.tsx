@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Bookmark, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { Bookmark, MessageSquareText, Plus, Search, Trash2, X } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import { formatDate } from '../../lib/dateTimeFormat';
 import { useAppStore } from '../../store/useAppStore';
@@ -356,7 +356,7 @@ export const MealLogModal: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-2xl">
+      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--surface)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 px-5 py-4">
           <div>
@@ -445,7 +445,7 @@ export const MealLogModal: React.FC<Props> = ({
               {/* Natural language AI parse */}
               <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 p-3.5 space-y-2">
                 <p className="text-xs font-medium text-stone-800 dark:text-stone-200 flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-brand" />
+                  <MessageSquareText className="h-3.5 w-3.5 text-brand" />
                   Describe your meal in natural language
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2">

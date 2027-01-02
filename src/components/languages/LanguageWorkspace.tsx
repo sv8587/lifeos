@@ -10,9 +10,9 @@ import {
   ExternalLink,
   Info,
   Link2,
+  PenLine,
   Plus,
   Send,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
@@ -465,12 +465,12 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
             All Languages
           </button>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-50 flex items-center gap-2">
-              <span className="font-mono-num text-xs px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300">
+            <h1 className="font-display text-2xl font-medium tracking-tight text-[var(--text-primary)] flex items-center gap-2">
+              <span className="font-mono-num text-[11px] font-sans px-2 py-0.5 rounded bg-[var(--surface-sunken)] text-[var(--text-secondary)]">
                 {data.flag}
               </span>
               {data.language}
-              <span className="text-sm font-normal text-stone-500">{data.nativeName}</span>
+              <span className="font-sans text-sm font-normal text-[var(--text-muted)]">{data.nativeName}</span>
             </h1>
             <p className="text-xs text-stone-500 mt-0.5">
               {data.frameworkLabel} · Current: {data.track.currentLevel} · Streak:{' '}
@@ -1318,7 +1318,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <h4 className="text-sm font-semibold text-stone-900 dark:text-stone-100 leading-snug">{r.title}</h4>
-                    <span className="text-[10px] uppercase tracking-wider text-stone-400 shrink-0">{r.category.replace('_', ' ')}</span>
+                    <span className="text-[11px] capitalize text-[var(--text-muted)] shrink-0">{r.category.replace('_', ' ')}</span>
                   </div>
                   <p className="text-stone-600 dark:text-stone-400 leading-relaxed">{r.description}</p>
                 </div>
@@ -1434,7 +1434,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
                         : 'mr-auto bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-100'
                     }`}
                   >
-                    <p className={`text-[10px] mb-1 uppercase tracking-wider ${msg.role === 'user' ? 'text-white/75' : 'text-stone-400'}`}>
+                    <p className={`text-[11px] mb-1 capitalize ${msg.role === 'user' ? 'text-white/75' : 'text-[var(--text-muted)]'}`}>
                       {msg.role === 'user' ? msg.mode : `${language} tutor`}
                     </p>
                     {msg.content}
@@ -1483,7 +1483,7 @@ export const LanguageWorkspace: React.FC<Props> = ({ language, onBack, onOvervie
           <div className="lg:col-span-5 space-y-4">
             <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3 text-xs">
               <h3 className="text-sm font-semibold flex items-center gap-1.5">
-                <Sparkles className="h-4 w-4 text-brand" /> Quick exercise generator
+                <PenLine className="h-4 w-4 text-brand" /> Quick exercise generator
               </h3>
               <div className="grid grid-cols-2 gap-2">
                 <select value={genSkill} onChange={(e) => setGenSkill(e.target.value)} className="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2">

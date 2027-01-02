@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -12,6 +12,7 @@ import { authFetch } from '../lib/firebase';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { DateInput } from '../components/ui/DateTimeInputs';
 import { useAppStore } from '../store/useAppStore';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 import type { Task } from '../types';
 
 const STATUSES: Array<{ value: Task['status']; label: string }> = [
@@ -35,6 +36,8 @@ export const TasksView: React.FC = () => {
   const deleteTask = useAppStore((s) => s.deleteTask);
   const hydrate = useAppStore((s) => s.hydrate);
   const pushToast = useAppStore((s) => s.pushToast);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSectionMotion(rootRef, []);
 
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [search, setSearch] = useState('');
@@ -152,11 +155,11 @@ export const TasksView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div ref={rootRef} className="space-y-5">
+      <div data-gsap-header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Tasks</h1>
-          <p className="text-sm text-stone-600 dark:text-stone-400">
+          <h1 className="life-title text-[var(--text-primary)]">Tasks</h1>
+          <p className="life-subtitle mt-1">
             {tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled').length} open · {tasks.filter((t) => t.status === 'completed').length} completed
           </p>
         </div>

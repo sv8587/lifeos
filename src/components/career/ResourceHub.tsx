@@ -209,7 +209,7 @@ export const ResourceHub: React.FC<Props> = ({ tracks, resources, onReload }) =>
             <div className="space-y-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-medium uppercase tracking-wider text-stone-400">
+                  <p className="text-[11px] font-medium capitalize text-[var(--text-muted)]">
                     {r.category} · {r.resourceType.replace('_', ' ')}
                   </p>
                   <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100 truncate">{r.name}</h3>

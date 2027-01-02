@@ -76,34 +76,34 @@ export const LanguageOverviewGrid: React.FC<Props> = ({ data, onOpenLanguage, on
   return (
     <div className="space-y-5">
       {/* Compact cross-language KPI strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
-          <p className="text-[11px] uppercase tracking-wider text-stone-500">Total Practice</p>
-          <p className="font-mono-num text-2xl font-semibold text-stone-900 dark:text-stone-50 mt-1">
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-[var(--border-subtle)]">
+        <div className="px-5 py-4">
+          <p className="text-[11px] text-[var(--text-muted)]">Total practice</p>
+          <p className="font-mono-num text-2xl font-semibold tracking-tight text-[var(--text-primary)] mt-1">
             {data.summary.totalHours}h
           </p>
-          <p className="text-xs text-stone-500 mt-0.5">{data.summary.activeLanguages} of 5 started</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">{data.summary.activeLanguages} of 5 started</p>
         </div>
-        <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
-          <p className="text-[11px] uppercase tracking-wider text-stone-500">Lessons Done</p>
-          <p className="font-mono-num text-2xl font-semibold text-stone-900 dark:text-stone-50 mt-1">
+        <div className="px-5 py-4">
+          <p className="text-[11px] text-[var(--text-muted)]">Lessons done</p>
+          <p className="font-mono-num text-2xl font-semibold tracking-tight text-[var(--text-primary)] mt-1">
             {data.summary.totalLessonsCompleted}
           </p>
-          <p className="text-xs text-stone-500 mt-0.5">Across all roadmaps</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">Across all roadmaps</p>
         </div>
-        <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
-          <p className="text-[11px] uppercase tracking-wider text-stone-500">Vocab Mastered</p>
-          <p className="font-mono-num text-2xl font-semibold text-stone-900 dark:text-stone-50 mt-1">
+        <div className="px-5 py-4">
+          <p className="text-[11px] text-[var(--text-muted)]">Vocab mastered</p>
+          <p className="font-mono-num text-2xl font-semibold tracking-tight text-[var(--text-primary)] mt-1">
             {data.summary.totalVocabMastered}
           </p>
-          <p className="text-xs text-stone-500 mt-0.5">{data.summary.totalDueCards} due for review</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">{data.summary.totalDueCards} due for review</p>
         </div>
-        <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4">
-          <p className="text-[11px] uppercase tracking-wider text-stone-500">Needs Revision</p>
-          <p className="font-mono-num text-2xl font-semibold text-stone-900 dark:text-stone-50 mt-1">
+        <div className="px-5 py-4">
+          <p className="text-[11px] text-[var(--text-muted)]">Needs revision</p>
+          <p className="font-mono-num text-2xl font-semibold tracking-tight text-[var(--text-primary)] mt-1">
             {data.summary.needsRevisionCount}
           </p>
-          <p className="text-xs text-stone-500 mt-0.5">Languages flagged</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">Languages flagged</p>
         </div>
       </div>
 
@@ -190,7 +190,8 @@ export const LanguageOverviewGrid: React.FC<Props> = ({ data, onOpenLanguage, on
                     </div>
                     <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
                       <div
-                        className={`h-full transition-all ${BAR_COLORS[card.language]}`}
+                        data-gsap-bar
+                        className={`h-full origin-left transition-all ${BAR_COLORS[card.language]}`}
                         style={{ width: `${card.metrics.overallProgressPct}%` }}
                       />
                     </div>
@@ -278,7 +279,7 @@ export const LanguageOverviewGrid: React.FC<Props> = ({ data, onOpenLanguage, on
                       )}
                     </div>
                     <div className="h-1 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
-                      <div className="h-full bg-brand transition-all" style={{ width: `${todayPct}%` }} />
+                      <div data-gsap-bar className="h-full origin-left bg-brand transition-all" style={{ width: `${todayPct}%` }} />
                     </div>
                   </div>
 

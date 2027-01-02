@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -23,6 +23,7 @@ import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { DateInput } from '../components/ui/DateTimeInputs';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 export const AnalyticsView: React.FC = () => {
   const profile = useAppStore((s) => s.profile);
@@ -46,7 +47,9 @@ export const AnalyticsView: React.FC = () => {
   const [newGoalDate, setNewGoalDate] = useState('');
   const [exporting, setExporting] = useState<string | null>(null);
   const [nutDays, setNutDays] = useState<7 | 14 | 30>(14);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState<'7d' | '30d' | '3m' | '12m'>('30d');
+  useSectionMotion(rootRef, [range]);
   const [overview, setOverview] = useState<{
     tasks: { total: number; completedTotal: number; completedInRange: number; pending: number };
     focus: { totalMinutes: number; sessionsCount: number; series: Array<{ date: string; label: string; minutes: number }> };
@@ -97,6 +100,56 @@ export const AnalyticsView: React.FC = () => {
       mealConsistencyPct: number;
     };
   } | null>(null);
+  const [extSnap, setExtSnap] = useState<{
+    finance?: { currency: string; income: number; expenses: number; savingsRate: number | null; budgetRemaining: number | null };
+    reading?: { completedYear: number; annualTarget: number; pages: number; hours: number; streak: number };
+    growth?: { totalHours: number; activeTracks: number; completedTracks: number; milestonesDone: number; streak: number };
+  }>({});
+
+  useEffect(() => {
+    let active = true;
+    const today = getTodayIsoIst();
+    Promise.allSettled([
+      authFetch(`/api/finance/overview?month=${today.slice(0, 7)}`).then((r) => (r.ok ? r.json() : null)),
+      authFetch(`/api/reading/overview?year=${today.slice(0, 4)}`).then((r) => (r.ok ? r.json() : null)),
+      authFetch(`/api/growth/overview?year=2027&month=${Number(today.slice(5, 7)) || 1}`).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([f, r, g]) => {
+      if (!active) return;
+      const fin = f.status === 'fulfilled' ? f.value : null;
+      const rd = r.status === 'fulfilled' ? r.value : null;
+      const gr = g.status === 'fulfilled' ? g.value : null;
+      setExtSnap({
+        finance: fin
+          ? {
+              currency: fin.preferences?.defaultCurrency || 'INR',
+              income: fin.summary?.income ?? 0,
+              expenses: fin.summary?.expense ?? 0,
+              savingsRate: fin.summary?.savingsRatePct ?? null,
+              budgetRemaining: fin.budgetUtilization?.overall?.remaining ?? null,
+            }
+          : undefined,
+        reading: rd
+          ? {
+              completedYear: rd.insights?.completedThisYearCount ?? 0,
+              annualTarget: rd.goals?.annualBookTarget ?? 12,
+              pages: rd.insights?.totalPagesRead ?? 0,
+              hours: rd.insights?.totalHours ?? 0,
+              streak: rd.insights?.streakDays ?? 0,
+            }
+          : undefined,
+        growth: gr
+          ? {
+              totalHours: gr.kpis?.totalLearningHours ?? 0,
+              activeTracks: gr.kpis?.activeTracksCount ?? 0,
+              completedTracks: gr.kpis?.monthlyTracksCompleted ?? 0,
+              milestonesDone: gr.kpis?.totalMilestonesCompleted ?? 0,
+              streak: gr.kpis?.streakDays ?? 0,
+            }
+          : undefined,
+      });
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -129,11 +182,16 @@ export const AnalyticsView: React.FC = () => {
     };
   }, [range]);
 
-  const isDark = preferences?.themeMode === 'dark';
-  const gridColor = isDark ? '#292524' : '#e7e5e4';
-  const tickColor = isDark ? '#a8a29e' : '#78716c';
-  const brandColor = preferences?.primaryColor || '#0f766e';
-  const accentColor = preferences?.accentColor || '#d97706';
+  const isDark = preferences?.themeMode !== 'light';
+  const gridColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(20,20,28,0.08)';
+  const tickColor = isDark ? '#9897a6' : '#5e5d6b';
+  const brandColor =
+    preferences?.primaryColor && preferences.primaryColor.toLowerCase() !== '#0f766e'
+      ? preferences.primaryColor
+      : isDark
+        ? '#a78bfa'
+        : '#6d52c7';
+  const accentColor = preferences?.accentColor || (isDark ? '#d4a359' : '#b37d35');
 
   const last7Days = useMemo(() => {
     const today = getTodayIsoIst();
@@ -249,13 +307,13 @@ export const AnalyticsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div ref={rootRef} className="space-y-6">
+      <div data-gsap-header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">
+          <h1 className="life-title text-[var(--text-primary)]">
             Analytics & Goals
           </h1>
-          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+          <p className="life-subtitle mt-1.5">
             Progress trends across habits, focus, health, and career — rest is never penalized
           </p>
         </div>
@@ -437,7 +495,7 @@ export const AnalyticsView: React.FC = () => {
       </div>
 
       {/* Nutrition & Meal Trends */}
-      <section className="surface-card rounded-xl p-5 space-y-4">
+      <section data-gsap-reveal className="surface-card rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
@@ -543,7 +601,7 @@ export const AnalyticsView: React.FC = () => {
 
       {/* Expanded Cross-Module, Mood/Energy & Private Cycle Analytics */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="surface-card rounded-xl p-5 space-y-4">
+        <section data-gsap-reveal className="surface-card rounded-xl p-5 space-y-4">
           <div>
             <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
               Cross-module progress ({range})
@@ -600,7 +658,7 @@ export const AnalyticsView: React.FC = () => {
           )}
         </section>
 
-        <section className="surface-card rounded-xl p-5 space-y-4">
+        <section data-gsap-reveal className="surface-card rounded-xl p-5 space-y-4">
           <div>
             <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
               Private cycle & symptom trends ({range})
@@ -655,7 +713,7 @@ export const AnalyticsView: React.FC = () => {
 
       {/* Career Tracks & Focus Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="surface-card rounded-xl p-5 space-y-3">
+        <div data-gsap-reveal className="surface-card rounded-xl p-5 space-y-3">
           <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
             Career & skill track progress
           </h2>
@@ -671,7 +729,8 @@ export const AnalyticsView: React.FC = () => {
                   </div>
                   <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-brand transition-all"
+                      data-gsap-bar
+                      className="h-full origin-left rounded-full bg-brand transition-all"
                       style={{ width: `${track.progressPercent}%` }}
                     />
                   </div>
@@ -681,7 +740,7 @@ export const AnalyticsView: React.FC = () => {
           )}
         </div>
 
-        <div className="surface-card rounded-xl p-5 space-y-3">
+        <div data-gsap-reveal className="surface-card rounded-xl p-5 space-y-3">
           <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
             Focus time by category
           </h2>
@@ -704,7 +763,7 @@ export const AnalyticsView: React.FC = () => {
 
       {/* Achievements & Goals */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5 surface-card rounded-xl p-5 space-y-4">
+        <div data-gsap-reveal className="lg:col-span-5 surface-card rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
               <Award className="h-4 w-4 text-brand" />
@@ -716,7 +775,8 @@ export const AnalyticsView: React.FC = () => {
           </div>
           <div className="h-2 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
             <div
-              className="h-full rounded-full bg-brand"
+              data-gsap-bar
+              className="h-full origin-left rounded-full bg-brand"
               style={{ width: `${Math.round((xpProgress / 200) * 100)}%` }}
             />
           </div>
@@ -740,7 +800,7 @@ export const AnalyticsView: React.FC = () => {
           </div>
         </div>
 
-        <div className="lg:col-span-7 surface-card rounded-xl p-5 space-y-4">
+        <div data-gsap-reveal className="lg:col-span-7 surface-card rounded-xl p-5 space-y-4">
           <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
             <Target className="h-4 w-4 text-brand" />
             Long-term goals
@@ -814,6 +874,38 @@ export const AnalyticsView: React.FC = () => {
               ))
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Finance, Reading & Personal Growth Cross-Module Snapshot */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="surface-card rounded-xl p-5 space-y-2 text-xs">
+          <p className="text-[11px] font-medium text-[var(--text-muted)]">Money & Finance (This Month)</p>
+          <p className="text-lg font-semibold font-mono-num">
+            {extSnap.finance?.currency === 'USD' ? '$' : '₹'}{Math.round(extSnap.finance?.expenses ?? 0).toLocaleString('en-IN')} spent
+          </p>
+          <p className="text-[var(--text-muted)] font-mono-num">
+            Income: {extSnap.finance?.currency === 'USD' ? '$' : '₹'}{Math.round(extSnap.finance?.income ?? 0).toLocaleString('en-IN')}
+            {extSnap.finance?.savingsRate !== null && extSnap.finance?.savingsRate !== undefined ? ` · ${extSnap.finance.savingsRate}% saved` : ''}
+          </p>
+        </div>
+        <div className="surface-card rounded-xl p-5 space-y-2 text-xs">
+          <p className="text-[11px] font-medium text-[var(--text-muted)]">Books & Reading</p>
+          <p className="text-lg font-semibold font-mono-num">
+            {extSnap.reading?.completedYear ?? 0} / {extSnap.reading?.annualTarget ?? 12} books
+          </p>
+          <p className="text-[var(--text-muted)] font-mono-num">
+            {extSnap.reading?.pages ?? 0} pages · {extSnap.reading?.hours ?? 0}h · {extSnap.reading?.streak ?? 0}d streak
+          </p>
+        </div>
+        <div className="surface-card rounded-xl p-5 space-y-2 text-xs">
+          <p className="text-[11px] font-medium text-[var(--text-muted)]">Skills & Growth (Two-Track)</p>
+          <p className="text-lg font-semibold font-mono-num">
+            {extSnap.growth?.totalHours ?? 0}h logged
+          </p>
+          <p className="text-[var(--text-muted)] font-mono-num">
+            {extSnap.growth?.completedTracks ?? 0}/24 tracks · {extSnap.growth?.milestonesDone ?? 0} milestones · {extSnap.growth?.streak ?? 0}d streak
+          </p>
         </div>
       </div>
     </div>

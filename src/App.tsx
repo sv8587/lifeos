@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Activity,
@@ -10,11 +10,13 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  Compass,
   FolderKanban,
   GraduationCap,
   Heart,
   Languages,
   LayoutDashboard,
+  Library,
   Lock,
   LogOut,
   Menu,
@@ -22,10 +24,11 @@ import {
   Plus,
   Search,
   Settings,
-  Sparkles,
   Sun,
   Timer,
+  TrendingUp,
   Unlock,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -44,6 +47,8 @@ import { auth, authFetch, logOut } from './lib/firebase';
 import { maskNotificationForDisplay } from './lib/reminderMath';
 import { sendLocalNotification } from './lib/pwa';
 import { useAppStore } from './store/useAppStore';
+import { PageTransition, useDrawerMotion, usePopoverMotion } from './components/ui/MotionPrimitives';
+import { MOTION_DUR, MOTION_EASE, gsap, prefersReducedMotion, useGSAP } from './lib/motion';
 import type { AppNotification, NavSection } from './types';
 import { AcademicsView } from './views/AcademicsView';
 import { AiPlannerView } from './views/AiPlannerView';
@@ -51,29 +56,44 @@ import { AnalyticsView } from './views/AnalyticsView';
 import { CalendarView } from './views/CalendarView';
 import { CareerView } from './views/CareerView';
 import { DashboardView } from './views/DashboardView';
+import { FinanceView } from './views/FinanceView';
+import { GrowthView } from './views/GrowthView';
 import { HabitsView } from './views/HabitsView';
 import { HealthView } from './views/HealthView';
 import { JournalView } from './views/JournalView';
 import { LanguagesView } from './views/LanguagesView';
 import { ProjectsView } from './views/ProjectsView';
+import { ReadingView } from './views/ReadingView';
 import { SettingsView } from './views/SettingsView';
 import { TasksView } from './views/TasksView';
 
-const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'planner', label: 'AI Planner', icon: Sparkles },
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'tasks', label: 'Tasks', icon: CheckSquare },
-  { id: 'academics', label: 'Academics', icon: GraduationCap },
-  { id: 'career', label: 'Career & Skills', icon: Briefcase },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'health', label: 'Health & Fitness', icon: Activity },
-  { id: 'habits', label: 'Habits & Care', icon: Heart },
-  { id: 'languages', label: 'Languages', icon: Languages },
-  { id: 'journal', label: 'Journal', icon: BookOpen },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'settings', label: 'Settings', icon: Settings },
+type NavGroup = 'Workspace' | 'Growth' | 'Wellbeing' | 'System';
+
+const NAV_ITEMS: Array<{
+  id: NavSection;
+  label: string;
+  group: NavGroup;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'dashboard', label: 'Dashboard', group: 'Workspace', icon: LayoutDashboard },
+  { id: 'planner', label: 'AI Planner', group: 'Workspace', icon: Compass },
+  { id: 'calendar', label: 'Calendar', group: 'Workspace', icon: CalendarDays },
+  { id: 'tasks', label: 'Tasks', group: 'Workspace', icon: CheckSquare },
+  { id: 'academics', label: 'Academics', group: 'Growth', icon: GraduationCap },
+  { id: 'career', label: 'Career & Skills', group: 'Growth', icon: Briefcase },
+  { id: 'growth', label: 'Skills & Growth', group: 'Growth', icon: TrendingUp },
+  { id: 'projects', label: 'Projects', group: 'Growth', icon: FolderKanban },
+  { id: 'languages', label: 'Languages', group: 'Growth', icon: Languages },
+  { id: 'reading', label: 'Books & Reading', group: 'Growth', icon: Library },
+  { id: 'health', label: 'Health & Fitness', group: 'Wellbeing', icon: Activity },
+  { id: 'habits', label: 'Habits & Care', group: 'Wellbeing', icon: Heart },
+  { id: 'finance', label: 'Money & Finance', group: 'Wellbeing', icon: Wallet },
+  { id: 'journal', label: 'Journal', group: 'Wellbeing', icon: BookOpen },
+  { id: 'analytics', label: 'Analytics', group: 'System', icon: BarChart3 },
+  { id: 'settings', label: 'Settings', group: 'System', icon: Settings },
 ];
+
+const NAV_GROUPS: NavGroup[] = ['Workspace', 'Growth', 'Wellbeing', 'System'];
 
 const MOBILE_TABS: NavSection[] = ['dashboard', 'planner', 'tasks', 'calendar'];
 
@@ -81,6 +101,11 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  const notifPanelRef = useRef<HTMLDivElement>(null);
+  const mobileBackdropRef = useRef<HTMLDivElement>(null);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
 
   const activeNav = useAppStore((s) => s.activeNav);
   const setActiveNav = useAppStore((s) => s.setActiveNav);
@@ -128,10 +153,50 @@ export default function App() {
     return () => window.removeEventListener('online', handleOnline);
   }, [flushSyncQueue]);
 
+  usePopoverMotion(notifOpen, notifPanelRef);
+  useDrawerMotion(mobileDrawerOpen, mobileDrawerRef, mobileBackdropRef, 'right');
+
+  const sidebarCollapsed = Boolean(preferences?.sidebarCollapsed);
+
+  // Smooth GSAP sliding active navigation indicator in desktop sidebar
+  useGSAP(
+    () => {
+      const nav = navRef.current;
+      const indicator = indicatorRef.current;
+      if (!nav || !indicator) return;
+      const activeBtn = nav.querySelector<HTMLElement>(`[data-nav-id="${activeNav}"]`);
+      if (!activeBtn) {
+        gsap.set(indicator, { opacity: 0 });
+        return;
+      }
+      const navRect = nav.getBoundingClientRect();
+      const btnRect = activeBtn.getBoundingClientRect();
+      const top = btnRect.top - navRect.top + nav.scrollTop;
+      const left = btnRect.left - navRect.left;
+      const width = btnRect.width;
+      const height = btnRect.height;
+
+      if (prefersReducedMotion()) {
+        gsap.set(indicator, { y: top, x: left, width, height, opacity: 1 });
+        return;
+      }
+      gsap.to(indicator, {
+        y: top,
+        x: left,
+        width,
+        height,
+        opacity: 1,
+        duration: MOTION_DUR.fast,
+        ease: MOTION_EASE.primary,
+      });
+    },
+    { scope: navRef, dependencies: [activeNav, sidebarCollapsed, authReady, authUser?.uid, loading] },
+  );
+
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-stone-50 dark:bg-stone-950 text-sm text-stone-500">
-        Loading...
+      <div className="min-h-screen flex items-center justify-center bg-[var(--app-bg)] text-sm text-[var(--text-muted)]">
+        Loading workspace...
       </div>
     );
   }
@@ -147,7 +212,7 @@ export default function App() {
 
   if (loading && !profile) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-stone-50 dark:bg-stone-950 text-sm text-stone-500">
+      <div className="min-h-screen flex items-center justify-center bg-[var(--app-bg)] text-sm text-[var(--text-muted)]">
         Preparing your workspace...
       </div>
     );
@@ -155,7 +220,7 @@ export default function App() {
 
   if (bootError && !profile) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-stone-50 dark:bg-stone-950 p-6">
+      <div className="min-h-screen flex items-center justify-center bg-[var(--app-bg)] p-6">
         <div className="surface-card rounded-xl p-6 max-w-md w-full text-center space-y-4">
           <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Could not load workspace</p>
           <p className="text-xs text-stone-600 dark:text-stone-400">{bootError}</p>
@@ -288,8 +353,14 @@ export default function App() {
         return <AcademicsView />;
       case 'career':
         return <CareerView />;
+      case 'growth':
+        return <GrowthView />;
       case 'projects':
         return <ProjectsView />;
+      case 'reading':
+        return <ReadingView />;
+      case 'finance':
+        return <FinanceView />;
       case 'health':
         return <HealthView />;
       case 'habits':
@@ -308,62 +379,87 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex bg-[var(--app-bg)] text-stone-900 dark:text-stone-100">
+    <div className="min-h-screen flex bg-[var(--app-bg)] text-[var(--text-primary)]">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden md:flex flex-col border-r border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-950 transition-all duration-200 shrink-0 sticky top-0 h-screen ${
-          collapsed ? 'w-[68px]' : 'w-60'
+        className={`hidden md:flex flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-sunken)] transition-[width] duration-200 ease-out shrink-0 sticky top-0 h-screen ${
+          collapsed ? 'w-[68px]' : 'w-[244px]'
         }`}
       >
-        <div className="h-14 flex items-center justify-between px-4 border-b border-stone-200 dark:border-stone-800">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-7 w-7 rounded-lg bg-brand text-white flex items-center justify-center font-semibold text-xs shrink-0">
+        <div className="h-14 flex items-center justify-between px-4 border-b border-[var(--border-subtle)]">
+          <button
+            type="button"
+            onClick={() => setActiveNav('dashboard')}
+            className="flex items-center gap-2.5 min-w-0 text-left"
+          >
+            <div className="h-7 w-7 rounded-lg bg-[var(--accent-lavender-soft)] border border-[var(--border-strong)] text-brand flex items-center justify-center font-display font-medium text-sm shrink-0">
               {logoGlyph}
             </div>
             {!collapsed && (
-              <span className="text-sm font-semibold tracking-tight truncate">{productName}</span>
+              <span className="font-display text-[17px] font-medium tracking-tight text-[var(--text-primary)] truncate whitespace-nowrap">
+                {productName}
+              </span>
             )}
-          </div>
+          </button>
           <button
             type="button"
             onClick={() => updatePreferences({ sidebarCollapsed: !collapsed })}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-1 shrink-0"
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1 rounded-md hover:bg-[var(--surface-hover)] shrink-0"
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeNav === item.id;
+        <nav ref={navRef} className="relative flex-1 overflow-y-auto py-4 px-2.5 space-y-5">
+          {/* Sliding active indicator driven by GSAP */}
+          <div
+            ref={indicatorRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] opacity-0"
+          />
+          {NAV_GROUPS.map((group) => {
+            const items = NAV_ITEMS.filter((i) => i.group === group);
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveNav(item.id)}
-                title={collapsed ? item.label : undefined}
-                className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-stone-100 dark:bg-stone-800/80 text-stone-900 dark:text-stone-50 font-medium'
-                    : 'text-stone-600 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-900 hover:text-stone-900 dark:hover:text-stone-100'
-                }`}
-              >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-brand' : ''}`} />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </button>
+              <div key={group} className="relative z-10 space-y-0.5">
+                {!collapsed && (
+                  <p className="px-2.5 pb-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                    {group}
+                  </p>
+                )}
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeNav === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      data-nav-id={item.id}
+                      type="button"
+                      onClick={() => setActiveNav(item.id)}
+                      title={collapsed ? item.label : undefined}
+                      className={`group w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap border border-transparent ${
+                        active
+                          ? 'text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Icon className={`h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-[1px] ${active ? 'text-brand' : 'text-[var(--text-muted)]'}`} />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
             );
           })}
         </nav>
 
-        <div className="border-t border-stone-200 dark:border-stone-800 p-3">
+        <div className="border-t border-[var(--border-subtle)] p-3">
           {!collapsed && profile && (
-            <div className="mb-2 px-1">
-              <p className="text-xs font-medium text-stone-900 dark:text-stone-100 truncate">
+            <div className="mb-2.5 px-2">
+              <p className="text-xs font-medium text-[var(--text-primary)] truncate">
                 {profile.displayName}
               </p>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400 font-mono-num">
+              <p className="text-[11px] text-[var(--text-muted)] font-mono-num">
                 Level {profile.level} · {profile.xp} XP
               </p>
             </div>
@@ -371,7 +467,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => logOut()}
-            className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-900 whitespace-nowrap"
+            className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" />
             {!collapsed && <span>Sign out</span>}
@@ -381,15 +477,24 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-14 border-b border-stone-200 dark:border-stone-800 bg-[var(--app-bg)]/90 backdrop-blur-sm px-4 sm:px-6 flex items-center justify-between gap-3">
+        {/* Calm single-row Top Bar */}
+        <header className="sticky top-0 z-30 h-14 border-b border-[var(--border-subtle)] bg-[var(--app-bg)]/90 backdrop-blur-md px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="md:hidden h-7 w-7 rounded-lg bg-brand text-white flex items-center justify-center font-semibold text-xs shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveNav('dashboard')}
+              className="md:hidden h-7 w-7 rounded-lg bg-[var(--accent-lavender-soft)] border border-[var(--border-strong)] text-brand flex items-center justify-center font-display font-medium text-xs shrink-0"
+              aria-label="Go to Dashboard"
+            >
               {logoGlyph}
+            </button>
+            <div className="flex items-center gap-2 min-w-0 text-sm">
+              <span className="hidden sm:inline text-[var(--text-muted)] whitespace-nowrap">{currentMeta.group}</span>
+              <span className="hidden sm:inline text-[var(--border-strong)]">/</span>
+              <span className="font-medium text-[var(--text-primary)] truncate whitespace-nowrap">
+                {currentMeta.label}
+              </span>
             </div>
-            <span className="text-sm font-semibold text-stone-900 dark:text-stone-100 truncate">
-              {currentMeta.label}
-            </span>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -397,11 +502,11 @@ export default function App() {
               type="button"
               onClick={() => openCommandPalette('search')}
               aria-label="Quick switch and search"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 sm:px-2.5 py-1.5 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--surface-sunken)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors"
             >
-              <Search className="h-3.5 w-3.5 text-stone-400" />
-              <span className="hidden lg:inline">Jump...</span>
-              <span className="hidden lg:inline text-[10px] font-mono-num text-stone-400 border border-stone-200 dark:border-stone-700 rounded px-1">
+              <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <span className="hidden lg:inline">Search</span>
+              <span className="hidden lg:inline text-[10px] font-mono-num text-[var(--text-muted)] border border-[var(--border-subtle)] rounded px-1">
                 ⌘K
               </span>
             </button>
@@ -409,11 +514,12 @@ export default function App() {
               type="button"
               onClick={() => openCommandPalette('capture')}
               aria-label="Quick log"
-              className="inline-flex items-center gap-1 rounded-lg bg-brand px-2 sm:px-2.5 py-1.5 text-xs font-medium text-white hover:opacity-95 whitespace-nowrap shrink-0"
+              className="life-btn-primary !py-1.5 !px-3 !text-xs shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Log</span>
             </button>
+            <div className="hidden sm:block h-4 w-px bg-[var(--border-subtle)] mx-0.5" />
             {privacyLockEnabled && (
               <button
                 type="button"
@@ -427,9 +533,9 @@ export default function App() {
                 }}
                 aria-label={sensitiveUnlocked ? 'Lock private modules' : 'Unlock private modules'}
                 title={sensitiveUnlocked ? 'Lock private modules' : 'Unlock private modules'}
-                className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-1.5 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800"
+                className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors"
               >
-                {sensitiveUnlocked ? <Unlock className="h-4 w-4 text-brand" /> : <Lock className="h-4 w-4 text-stone-500" />}
+                {sensitiveUnlocked ? <Unlock className="h-4 w-4 text-brand" /> : <Lock className="h-4 w-4" />}
               </button>
             )}
             <div className="hidden xl:block">
@@ -438,9 +544,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => openFocusTimer(null)}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap shrink-0"
+              title="Focus timer"
+              aria-label="Focus timer"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] whitespace-nowrap shrink-0 transition-colors"
             >
-              <Timer className="h-3.5 w-3.5 text-brand" />
+              <Timer className="h-4 w-4" />
               <span className="hidden md:inline">Focus</span>
             </button>
 
@@ -449,19 +557,22 @@ export default function App() {
                 type="button"
                 onClick={() => setNotifOpen((o) => !o)}
                 aria-label="Notifications"
-                className="relative rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-1.5 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800"
+                className="relative rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors"
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 h-4 min-w-[16px] rounded-full bg-brand px-1 text-[10px] font-medium text-white flex items-center justify-center font-mono-num">
+                  <span className="absolute -top-0.5 -right-0.5 h-4 min-w-[16px] rounded-full bg-brand px-1 text-[10px] font-medium flex items-center justify-center font-mono-num">
                     {unreadCount}
                   </span>
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-lg p-3 z-50 space-y-2">
-                  <div className="flex items-center justify-between gap-2 px-1">
-                    <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                <div
+                  ref={notifPanelRef}
+                  className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-3.5 z-50 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2 px-1 pb-2 border-b border-[var(--border-subtle)]">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">
                       Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
                     </span>
                     <div className="flex items-center gap-2">
@@ -561,21 +672,21 @@ export default function App() {
                 })
               }
               aria-label="Toggle light and dark theme"
-              className="rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-1.5 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800"
+              className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors"
             >
               {preferences?.themeMode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-8">
+        <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-8 pb-24 md:pb-12">
           <SyncConflictBanner />
-          {renderView()}
+          <PageTransition transitionKey={activeNav}>{renderView()}</PageTransition>
         </main>
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 border-t border-stone-200 dark:border-stone-800 bg-white/95 dark:bg-stone-950/95 backdrop-blur-sm grid grid-cols-5 items-center px-1">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 h-15 border-t border-[var(--border-subtle)] bg-[var(--surface)]/95 backdrop-blur-md grid grid-cols-5 items-center px-1">
         {MOBILE_TABS.map((id) => {
           const item = NAV_ITEMS.find((n) => n.id === id)!;
           const Icon = item.icon;
@@ -585,8 +696,8 @@ export default function App() {
               key={id}
               type="button"
               onClick={() => setActiveNav(id)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] ${
-                active ? 'text-brand font-medium' : 'text-stone-500 dark:text-stone-400'
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] transition-colors ${
+                active ? 'text-brand font-medium' : 'text-[var(--text-muted)]'
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -597,7 +708,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setMobileDrawerOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] text-stone-500 dark:text-stone-400"
+          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] text-[var(--text-muted)]"
         >
           <Menu className="h-4 w-4" />
           <span>More</span>
@@ -607,41 +718,46 @@ export default function App() {
       {/* Mobile Drawer */}
       {mobileDrawerOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/50" onClick={() => setMobileDrawerOpen(false)} />
-          <div className="relative ml-auto w-72 max-w-[85vw] bg-white dark:bg-stone-950 h-full border-l border-stone-200 dark:border-stone-800 flex flex-col">
-            <div className="h-14 px-4 flex items-center justify-between border-b border-stone-200 dark:border-stone-800">
-              <span className="text-sm font-semibold">{productName}</span>
-              <button type="button" onClick={() => setMobileDrawerOpen(false)} aria-label="Close menu">
-                <X className="h-4 w-4 text-stone-500" />
+          <div ref={mobileBackdropRef} className="fixed inset-0 bg-black/60 backdrop-blur-[2px]" onClick={() => setMobileDrawerOpen(false)} />
+          <div ref={mobileDrawerRef} className="relative ml-auto w-72 max-w-[86vw] bg-[var(--surface)] h-full border-l border-[var(--border-subtle)] flex flex-col">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--border-subtle)]">
+              <span className="font-display text-base font-medium">{productName}</span>
+              <button type="button" onClick={() => setMobileDrawerOpen(false)} aria-label="Close menu" className="p-2 text-[var(--text-muted)]">
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeNav === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveNav(item.id)}
-                    className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${
-                      active
-                        ? 'bg-stone-100 dark:bg-stone-800 text-stone-900 dark:text-stone-50 font-medium'
-                        : 'text-stone-600 dark:text-stone-400'
-                    }`}
-                  >
-                    <Icon className={`h-4 w-4 ${active ? 'text-brand' : ''}`} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            <div className="flex-1 overflow-y-auto p-3 space-y-4">
+              {NAV_GROUPS.map((group) => (
+                <div key={group} className="space-y-0.5">
+                  <p className="px-3 pb-1 text-[11px] font-medium text-[var(--text-muted)]">{group}</p>
+                  {NAV_ITEMS.filter((i) => i.group === group).map((item) => {
+                    const Icon = item.icon;
+                    const active = activeNav === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveNav(item.id)}
+                        className={`w-full min-h-[44px] flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
+                          active
+                            ? 'bg-[var(--surface-sunken)] text-[var(--text-primary)] font-medium'
+                            : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        <Icon className={`h-4 w-4 ${active ? 'text-brand' : 'text-[var(--text-muted)]'}`} />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
-            <div className="p-3 border-t border-stone-200 dark:border-stone-800 space-y-2">
+            <div className="p-3 border-t border-[var(--border-subtle)] space-y-2">
               <PWAInstallButton />
               <button
                 type="button"
                 onClick={() => logOut()}
-                className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-900"
+                className="w-full min-h-[44px] flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Sign out

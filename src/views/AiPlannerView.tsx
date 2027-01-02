@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Send, X } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import { formatDate, getNowTimeIst, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface ProposedTask {
   title: string;
@@ -94,6 +95,8 @@ export const AiPlannerView: React.FC = () => {
   const preferences = useAppStore((s) => s.preferences);
   const hydrate = useAppStore((s) => s.hydrate);
   const pushToast = useAppStore((s) => s.pushToast);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSectionMotion(rootRef, []);
 
   const [messages, setMessages] = useState<ConversationMsg[]>([]);
   const [input, setInput] = useState('');
@@ -179,10 +182,10 @@ export const AiPlannerView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">AI Planner</h1>
-        <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+    <div ref={rootRef} className="space-y-6 max-w-4xl">
+      <div data-gsap-header>
+        <h1 className="life-title text-[var(--text-primary)]">AI Planner</h1>
+        <p className="life-subtitle mt-1.5">
           Natural-language planning that respects your {preferences?.productiveHoursPerDay || 5.5}h work cap, fixed calendar events, and {preferences?.bedTime || '23:00'} bedtime. Nothing is saved until you approve.
         </p>
       </div>

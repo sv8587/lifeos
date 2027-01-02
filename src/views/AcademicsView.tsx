@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { DateInput } from '../components/ui/DateTimeInputs';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface Semester {
   id: string;
@@ -60,6 +61,8 @@ export const AcademicsView: React.FC = () => {
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'subjects' | 'assignments' | 'exams' | 'attendance'>('subjects');
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSectionMotion(rootRef, [tab]);
 
   const [subName, setSubName] = useState('');
   const [subCode, setSubCode] = useState('');
@@ -201,11 +204,11 @@ export const AcademicsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div ref={rootRef} className="space-y-6">
+      <div data-gsap-header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Academics</h1>
-          <p className="text-sm text-stone-600 dark:text-stone-400">
+          <h1 className="life-title text-[var(--text-primary)]">Academics</h1>
+          <p className="life-subtitle mt-1">
             {activeSem ? `${activeSem.name} · Starts ${formatDate(activeSem.startDate)}` : 'Semester workspace'} · No subjects or marks are invented — add yours once confirmed.
           </p>
         </div>

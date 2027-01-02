@@ -6,8 +6,8 @@ import {
   ChevronUp,
   Clock,
   Feather,
+  ListChecks,
   SkipForward,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
@@ -96,7 +96,7 @@ export const TodayRoutineWidget: React.FC<Props> = ({ compact = true, cardPad = 
       <div className={`${cardPad} space-y-3`}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-            <Sparkles className="h-4 w-4 text-brand" /> Today’s Routine
+            <ListChecks className="h-4 w-4 text-brand" /> Today’s Routine
           </h2>
           <button
             type="button"
@@ -139,7 +139,7 @@ export const TodayRoutineWidget: React.FC<Props> = ({ compact = true, cardPad = 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-            <Sparkles className="h-4 w-4 text-brand" /> Today’s Routine
+            <ListChecks className="h-4 w-4 text-brand" /> Today’s Routine
             <span className="font-mono-num text-[11px] font-normal text-stone-500">
               ({doneCount}/{state.todayItems.length} · {state.weeklySummary.pct}% wk)
             </span>
@@ -297,7 +297,7 @@ export const TodayRoutineWidget: React.FC<Props> = ({ compact = true, cardPad = 
       {/* Mini Skip Modal */}
       {skipItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3 text-xs shadow-xl">
+          <div className="w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold">Skip / rest “{skipItem.title}”</h3>
               <button type="button" onClick={() => setSkipItem(null)}><X className="h-4 w-4 text-stone-400" /></button>
@@ -318,7 +318,7 @@ export const TodayRoutineWidget: React.FC<Props> = ({ compact = true, cardPad = 
       {/* Mini Snooze Modal */}
       {snoozeItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-xs rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3 text-xs shadow-xl">
+          <div className="w-full max-w-xs rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold">Snooze “{snoozeItem.title}”</h3>
               <button type="button" onClick={() => setSnoozeItem(null)}><X className="h-4 w-4 text-stone-400" /></button>
@@ -335,7 +335,7 @@ export const TodayRoutineWidget: React.FC<Props> = ({ compact = true, cardPad = 
       {/* Mini Reschedule Modal */}
       {rescheduleItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-xs rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3 text-xs shadow-xl">
+          <div className="w-full max-w-xs rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold">Move “{rescheduleItem.title}”</h3>
               <button type="button" onClick={() => setRescheduleItem(null)}><X className="h-4 w-4 text-stone-400" /></button>

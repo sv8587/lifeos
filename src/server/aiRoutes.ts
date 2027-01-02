@@ -4,16 +4,20 @@ import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   aiConversations,
+  books,
   calendarEvents,
   cycleDailyLogs,
   cyclePeriods,
   cycleSettings,
   dailyCheckIns,
   externalIntegrations,
+  financePreferences,
+  financeTransactions,
   githubLinkedIssues,
   githubRepositories,
   githubRepositoryActivity,
   goals,
+  growthMonthlyTracks,
   habitCompletions,
   habits,
   hydrationLogs,
@@ -31,6 +35,7 @@ import {
   nutritionalTargets,
   practiceSessions,
   profiles,
+  readingGoals,
   routineFeedback,
   routineLogs,
   skillTracks,
@@ -114,6 +119,11 @@ router.post('/plan', async (req: AuthRequest, res) => {
       cLogRows,
       dailyCheckInRows,
       langPrefRows,
+      finPrefRows,
+      finTxRows,
+      readBookRows,
+      readGoalRows,
+      growthMonthRows,
     ] = await Promise.all([
       db.select().from(profiles).where(eq(profiles.uid, uid)).limit(1),
       db.select().from(userPreferences).where(eq(userPreferences.userId, uid)).limit(1),
@@ -150,6 +160,11 @@ router.post('/plan', async (req: AuthRequest, res) => {
       db.select().from(cycleDailyLogs).where(eq(cycleDailyLogs.userId, uid)).orderBy(asc(cycleDailyLogs.date)),
       db.select().from(dailyCheckIns).where(and(eq(dailyCheckIns.userId, uid), eq(dailyCheckIns.date, today))).limit(1),
       db.select().from(languagePreferences).where(eq(languagePreferences.userId, uid)).limit(1),
+      db.select().from(financePreferences).where(eq(financePreferences.userId, uid)).limit(1),
+      db.select().from(financeTransactions).where(eq(financeTransactions.userId, uid)),
+      db.select().from(books).where(and(eq(books.userId, uid), eq(books.status, 'currently_reading'))).limit(1),
+      db.select().from(readingGoals).where(eq(readingGoals.userId, uid)).limit(1),
+      db.select().from(growthMonthlyTracks).where(and(eq(growthMonthlyTracks.userId, uid), eq(growthMonthlyTracks.year, 2027), eq(growthMonthlyTracks.month, Number(today.slice(5, 7)) || 1))),
     ]);
 
     const pref = prefRows[0];
@@ -311,6 +326,36 @@ router.post('/plan', async (req: AuthRequest, res) => {
                   };
                 })()
               : null,
+          finance: (() => {
+            const monthKey = today.slice(0, 7);
+            const mTx = finTxRows.filter((t) => t.date.startsWith(monthKey));
+            return {
+              currency: finPrefRows[0]?.defaultCurrency || 'INR',
+              monthlyReviewDay: finPrefRows[0]?.monthlyReviewDay || 1,
+              monthExpenses: Math.round(mTx.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0)),
+              monthIncome: Math.round(mTx.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0)),
+              overallLimit: Math.round(Number(finPrefRows[0]?.monthlySpendingLimit || 0)),
+            };
+          })(),
+          reading: {
+            currentBook: readBookRows[0]?.title || null,
+            currentPage: readBookRows[0]?.currentPage ?? 0,
+            totalPages: readBookRows[0]?.totalPages ?? 0,
+            dailyMinutesTarget: readGoalRows[0]?.dailyMinutesTarget ?? 30,
+          },
+          growth: (() => {
+            const ac = growthMonthRows.find((t) => t.trackKind === 'academic');
+            const na = growthMonthRows.find((t) => t.trackKind === 'non_academic');
+            const mIdx = Math.max(0, Math.min(11, (Number(today.slice(5, 7)) || 1) - 1));
+            const mNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            return {
+              monthName: mNames[mIdx],
+              academicTrack: ac?.title || null,
+              academicProgressPct: ac?.progressPercent ?? 0,
+              nonAcademicTrack: na?.title || null,
+              nonAcademicProgressPct: na?.progressPercent ?? 0,
+            };
+          })(),
         },
       },
       historyRows.slice(-6).map((h) => ({ role: h.role, content: h.content })),

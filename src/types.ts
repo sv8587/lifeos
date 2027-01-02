@@ -9,6 +9,9 @@ export type NavSection =
   | 'health'
   | 'habits'
   | 'languages'
+  | 'finance'
+  | 'reading'
+  | 'growth'
   | 'journal'
   | 'analytics'
   | 'settings';

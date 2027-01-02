@@ -4,8 +4,8 @@ import {
   Download,
   Droplets,
   Plus,
-  Sparkles,
   Trash2,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import { formatDate, formatTime } from '../../lib/dateTimeFormat';
@@ -226,7 +226,7 @@ export const NutritionDashboard: React.FC<Props> = ({ onGoToWeightTab, onDataCha
         </div>
         {hasTarget ? (
           <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
-            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${pct}%` }} />
+            <div data-gsap-bar className="h-full origin-left rounded-full bg-brand transition-all" style={{ width: `${pct}%` }} />
           </div>
         ) : (
           <p className="text-[10px] text-stone-400">No target set</p>
@@ -350,7 +350,7 @@ export const NutritionDashboard: React.FC<Props> = ({ onGoToWeightTab, onDataCha
                 onClick={handleGeneratePlan}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 bg-brand/5 px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand/10 disabled:opacity-50"
               >
-                <Sparkles className="h-3.5 w-3.5" />
+                <UtensilsCrossed className="h-3.5 w-3.5" />
                 {generatingPlan ? 'Planning portions...' : 'Suggest portions from menu'}
               </button>
             </div>

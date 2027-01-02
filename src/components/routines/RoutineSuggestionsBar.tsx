@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Sparkles, X } from 'lucide-react';
+import { Check, Lightbulb, X } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import { useAppStore } from '../../store/useAppStore';
 
@@ -58,7 +58,7 @@ export const RoutineSuggestionsBar: React.FC<Props> = ({ suggestions, onReload }
         >
           <div className="space-y-0.5">
             <p className="font-semibold text-amber-500 flex items-center gap-1.5 capitalize">
-              <Sparkles className="h-3.5 w-3.5" /> Adaptive {s.domain} suggestion
+              <Lightbulb className="h-3.5 w-3.5" /> Adaptive {s.domain} suggestion
             </p>
             <p className="text-stone-700 dark:text-stone-200">{s.message} {s.suggestionText}</p>
           </div>

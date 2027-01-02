@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CalendarCheck2, History, Sparkles } from 'lucide-react';
+import { CalendarCheck2, Compass, History } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import { formatDate, getTodayIsoIst } from '../../lib/dateTimeFormat';
 import { useAppStore } from '../../store/useAppStore';
@@ -83,7 +83,7 @@ export const SundayReviewPanel: React.FC<Props> = ({
     <div className="space-y-4">
       {sundayPromptDue && (
         <div className="rounded-xl border border-brand/30 bg-brand/5 px-4 py-3 flex items-center gap-2.5 text-xs">
-          <Sparkles className="h-4 w-4 text-brand shrink-0" />
+          <Compass className="h-4 w-4 text-brand shrink-0" />
           <p className="text-stone-700 dark:text-stone-200">
             It’s Sunday — take 3 calm minutes to review week starting <span className="font-mono-num font-medium">{formatDate(weekStart)}</span>. Minimum-mode wins always count, and substantive adjustments wait for your approval.
           </p>

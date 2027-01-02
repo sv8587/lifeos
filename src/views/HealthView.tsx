@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowRight, Trash2 } from 'lucide-react';
 import { NutritionDashboard } from '../components/nutrition/NutritionDashboard';
@@ -8,6 +8,7 @@ import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface WeightRow {
   id: string;
@@ -75,7 +76,9 @@ export const HealthView: React.FC = () => {
   const sensitiveUnlocked = useAppStore((s) => s.sensitiveUnlocked);
   const sensitiveLocked = privacyLockEnabled && !sensitiveUnlocked;
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<HealthTab>(healthInitialTab || 'overview');
+  useSectionMotion(rootRef, [tab]);
   const [weightLogs, setWeightLogs] = useState<WeightRow[]>([]);
   const [fitnessLogs, setFitnessLogs] = useState<FitnessRow[]>([]);
   const [sleepLogs, setSleepLogs] = useState<SleepRow[]>([]);
@@ -146,10 +149,10 @@ export const HealthView: React.FC = () => {
   const lastWorkout = fitnessLogs.length ? fitnessLogs[0] : null;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Health & Fitness</h1>
-        <p className="text-sm text-stone-600 dark:text-stone-400">
+    <div ref={rootRef} className="space-y-6">
+      <div data-gsap-header>
+        <h1 className="life-title text-[var(--text-primary)]">Health & Fitness</h1>
+        <p className="life-subtitle mt-1.5">
           Private, sustainable lifestyle tracking toward your goals and {preferences?.bedTime || '23:00'}–{preferences?.wakeUpTime || '06:00'} sleep rhythm. Not a medical tool.
         </p>
       </div>
@@ -361,10 +364,30 @@ export const HealthView: React.FC = () => {
             <div className="h-44">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={weightChart}>
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} />
-                  <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fontSize: 11, fill: '#78716c' }} axisLine={false} tickLine={false} width={36} />
-                  <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                  <Line type="monotone" dataKey="kg" stroke={preferences?.primaryColor || '#0f766e'} strokeWidth={2} dot={{ r: 3 }} />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
+                  <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} width={36} />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: 8,
+                      fontSize: 12,
+                      backgroundColor: 'var(--surface-elevated)',
+                      border: '1px solid var(--border-strong)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="kg"
+                    stroke={
+                      preferences?.primaryColor && preferences.primaryColor.toLowerCase() !== '#0f766e'
+                        ? preferences.primaryColor
+                        : preferences?.themeMode === 'light'
+                          ? '#6d52c7'
+                          : '#a78bfa'
+                    }
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                  />
                 </LineChart>
               </ResponsiveContainer>
             </div>

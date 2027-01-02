@@ -132,7 +132,7 @@ export const YogaPanel: React.FC<Props> = ({ programme, sessions, onReload }) =>
         <div className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-brand">{DAY_NAMES[active.weekday]} · {active.intensity}</p>
+              <p className="text-[11px] font-medium text-brand capitalize">{DAY_NAMES[active.weekday]} · {active.intensity}</p>
               <h3 className="text-base font-semibold mt-0.5">{active.title}</h3>
               <p className="text-xs text-stone-500 mt-0.5">
                 {active.focus} · Full {active.durationMinutes} min · Minimum {active.minimumDurationMinutes} min

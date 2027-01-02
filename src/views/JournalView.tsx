@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   CalendarDays,
   Download,
+  FileText,
   Lock,
   Plus,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { PrivacyLockCard } from '../components/PrivacyLockGate';
@@ -14,6 +14,7 @@ import { useAppStore } from '../store/useAppStore';
 import type { JournalEntry } from '../types';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { DateInput } from '../components/ui/DateTimeInputs';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface WeeklyReview {
   id: string;
@@ -42,7 +43,9 @@ export const JournalView: React.FC = () => {
   const sensitiveUnlocked = useAppStore((s) => s.sensitiveUnlocked);
   const sensitiveLocked = privacyLockEnabled && !sensitiveUnlocked;
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<'entries' | 'weekly'>('entries');
+  useSectionMotion(rootRef, [tab, sensitiveLocked]);
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [reviews, setReviews] = useState<WeeklyReview[]>([]);
   const [loading, setLoading] = useState(true);
@@ -230,13 +233,13 @@ export const JournalView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div ref={rootRef} className="space-y-6">
+      <div data-gsap-header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">
+          <h1 className="life-title text-[var(--text-primary)]">
             Journal & Reflections
           </h1>
-          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400 flex items-center gap-1.5">
+          <p className="life-subtitle mt-1.5 flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5 text-brand" />
             Private to your account · AI summaries run only when you ask
           </p>
@@ -462,7 +465,7 @@ export const JournalView: React.FC = () => {
                           disabled={summarizingId === selectedEntry.id}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 px-3 py-1.5 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap shrink-0 disabled:opacity-50"
                         >
-                          <Sparkles className="h-3.5 w-3.5 text-brand" />
+                          <FileText className="h-3.5 w-3.5 text-brand" />
                           {summarizingId === selectedEntry.id ? 'Summarizing...' : 'AI Summary'}
                         </button>
                         <button
@@ -512,7 +515,7 @@ export const JournalView: React.FC = () => {
                     {selectedEntry.aiSummary && (
                       <div className="rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 p-4">
                         <p className="text-xs font-medium text-brand flex items-center gap-1.5">
-                          <Sparkles className="h-3.5 w-3.5" />
+                          <FileText className="h-3.5 w-3.5" />
                           Requested reflection summary
                         </p>
                         <p className="mt-1.5 text-sm text-stone-700 dark:text-stone-300 leading-relaxed">

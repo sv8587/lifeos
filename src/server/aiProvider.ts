@@ -169,6 +169,26 @@ export interface PlannerContext {
       todayEnergy: number | null;
       todayMood: string | null;
     } | null;
+    finance?: {
+      currency: string;
+      monthlyReviewDay: number;
+      monthExpenses: number;
+      monthIncome: number;
+      overallLimit: number;
+    };
+    reading?: {
+      currentBook: string | null;
+      currentPage: number;
+      totalPages: number;
+      dailyMinutesTarget: number;
+    };
+    growth?: {
+      monthName: string;
+      academicTrack: string | null;
+      academicProgressPct: number;
+      nonAcademicTrack: string | null;
+      nonAcademicProgressPct: number;
+    };
   };
 }
 
@@ -269,6 +289,7 @@ Cross-module context (French/Duolingo, Career/Practice, GitHub synced repos/acti
 - For GitHub questions, summarize ONLY trackedRepos/recentActivity/openIssuesSample. NEVER claim you pushed commits, closed issues, or merged PRs.
 - For skincare/haircare/yoga, never prescribe active medications; advise a dermatologist for persistent irritation.
 - For optional user-authorized cycle/check-in context (only provided when user allowed it): if the user actually logged heavy flow, significant cramps/fatigue, or low energy (1-2/5), gently suggest lighter workloads, extra breaks, or minimum-version habits; if energy is good (4-5/5), keep their normal productive schedule; protect rest if desired. NEVER auto-cancel tasks or impose schedule changes (only propose for approval). NEVER diagnose PCOS, endometriosis, infertility, or any medical condition, and never cite cycle phase alone as a reason to prescribe exercises or restrict tasks.
+- For Finance, Reading, and Two-Track Skills & Growth: respect college timetable and do not stack both learning tracks every day (suggest alternating days, e.g. Mon/Thu academic, Wed/Sat non-academic). Gently remind the user of their monthly budget review day only when relevant. Use ONLY real stored figures below.
 Cross-module data: ${JSON.stringify(ctx.crossModule ?? null)}
 Recent conversation: ${JSON.stringify(history.slice(-6))}`;
 

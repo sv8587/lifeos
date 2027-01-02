@@ -13,7 +13,7 @@ import {
   RotateCcw,
   Settings2,
   SkipForward,
-  Sparkles,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -281,12 +281,12 @@ export const RoutineEngineHub: React.FC<Props> = ({
 
   if (!state || (!state.onboardingCompleted && state.items.length === 0)) {
     return (
-      <div className="surface-card rounded-2xl border border-brand/25 bg-white dark:bg-stone-900 p-6 sm:p-8 text-center space-y-4">
-        <div className="mx-auto h-11 w-11 rounded-xl bg-brand/10 flex items-center justify-center text-brand">
-          <Sparkles className="h-5 w-5" />
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 sm:p-8 text-center space-y-4">
+        <div className="mx-auto h-10 w-10 rounded-lg bg-brand/10 flex items-center justify-center text-brand">
+          <SlidersHorizontal className="h-5 w-5" />
         </div>
         <div className="max-w-lg mx-auto space-y-1.5">
-          <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-50">Set up your Personalized Routine Engine</h2>
+          <h2 className="font-display text-xl font-medium tracking-tight text-[var(--text-primary)]">Set up your Personalized Routine Engine</h2>
           <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
             Tailored around your college days, skincare, haircare, daily yoga, hostel gym, Kathak (Wed & Fri), creative hobbies, reading, journaling, and weekly reset — with flexible windows and minimum-day support.
           </p>
@@ -773,7 +773,7 @@ export const RoutineEngineHub: React.FC<Props> = ({
       {/* Skip Reason Modal */}
       {skipItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3 text-xs shadow-xl">
+          <div className="w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Take rest / skip “{skipItem.title}”</h3>
               <button type="button" onClick={() => setSkipItem(null)} className="text-stone-400"><X className="h-4 w-4" /></button>
@@ -812,7 +812,7 @@ export const RoutineEngineHub: React.FC<Props> = ({
       {/* Snooze Modal */}
       {snoozeItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-xs rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3 text-xs shadow-xl">
+          <div className="w-full max-w-xs rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Snooze “{snoozeItem.title}”</h3>
               <button type="button" onClick={() => setSnoozeItem(null)} className="text-stone-400"><X className="h-4 w-4" /></button>
@@ -842,7 +842,7 @@ export const RoutineEngineHub: React.FC<Props> = ({
       {/* Reschedule Modal */}
       {rescheduleItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3 text-xs shadow-xl">
+          <div className="w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Reschedule “{rescheduleItem.title}”</h3>
               <button type="button" onClick={() => setRescheduleItem(null)} className="text-stone-400"><X className="h-4 w-4" /></button>
@@ -879,7 +879,7 @@ export const RoutineEngineHub: React.FC<Props> = ({
       {/* Edit / Add Blueprint Modal */}
       {(editingItem || addingItem) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <form onSubmit={submitBlueprintForm} className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3 text-xs shadow-2xl">
+          <form onSubmit={submitBlueprintForm} className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">{editingItem ? 'Edit routine item' : 'Add custom routine item'}</h3>
               <button type="button" onClick={() => { setEditingItem(null); setAddingItem(false); }} className="text-stone-400"><X className="h-4 w-4" /></button>

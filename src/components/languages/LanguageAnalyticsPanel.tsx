@@ -125,16 +125,18 @@ export const LanguageAnalyticsPanel: React.FC<{ onOpenLanguage: (lang: Supported
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={data.trend} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(120,113,108,0.18)" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#a8a29e" />
-                    <YAxis tick={{ fontSize: 11 }} stroke="#a8a29e" allowDecimals={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} stroke="var(--border-subtle)" />
+                    <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} stroke="var(--border-subtle)" allowDecimals={false} />
                     <Tooltip
                       contentStyle={{
                         fontSize: 12,
                         borderRadius: 8,
-                        border: '1px solid #e7e5e4',
+                        backgroundColor: 'var(--surface-elevated)',
+                        border: '1px solid var(--border-strong)',
+                        color: 'var(--text-primary)',
                       }}
                     />
-                    <Area type="monotone" dataKey="minutes" stroke="#0f766e" fill="#0f766e" fillOpacity={0.14} strokeWidth={2} />
+                    <Area type="monotone" dataKey="minutes" stroke="#a78bfa" fill="#a78bfa" fillOpacity={0.14} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>

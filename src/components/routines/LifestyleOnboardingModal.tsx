@@ -5,10 +5,10 @@ import {
   ArrowRight,
   CalendarClock,
   Check,
+  Droplets,
   Dumbbell,
   Music2,
   ShieldCheck,
-  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -32,7 +32,7 @@ interface Props {
 
 const STEPS = [
   { id: 'schedule', label: 'Daily Schedule', icon: CalendarClock },
-  { id: 'skin', label: 'Skin Profile', icon: Sparkles },
+  { id: 'skin', label: 'Skin Profile', icon: Droplets },
   { id: 'hair', label: 'Hair & Scalp', icon: AlertTriangle },
   { id: 'fitness', label: 'Fitness', icon: Dumbbell },
   { id: 'hobbies', label: 'Hobbies & Review', icon: Music2 },
@@ -194,7 +194,7 @@ export const LifestyleOnboardingModal: React.FC<Props> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5 overflow-y-auto">
-      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-stone-200 dark:border-stone-800 shrink-0">
           <div>

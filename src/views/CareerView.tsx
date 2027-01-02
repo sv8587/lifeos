@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import { useAppStore } from '../store/useAppStore';
@@ -6,6 +6,7 @@ import { ResourceHub, type PlatformResourceItem } from '../components/career/Res
 import { PracticeWorkspace, type PracticeSessionItem, type TrackStatItem } from '../components/career/PracticeWorkspace';
 import { formatDate } from '../lib/dateTimeFormat';
 import { DateInput } from '../components/ui/DateTimeInputs';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface Track {
   id: string;
@@ -53,6 +54,8 @@ export const CareerView: React.FC = () => {
   const [dsa, setDsa] = useState<DsaProblem[]>([]);
   const [selectedTrackId, setSelectedTrackId] = useState('');
   const [tab, setTab] = useState<'roadmaps' | 'hub' | 'practice' | 'rotation' | 'dsa'>('roadmaps');
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSectionMotion(rootRef, [tab]);
   const [hubResources, setHubResources] = useState<PlatformResourceItem[]>([]);
   const [practiceSessions, setPracticeSessions] = useState<PracticeSessionItem[]>([]);
   const [trackStats, setTrackStats] = useState<TrackStatItem[]>([]);
@@ -148,10 +151,10 @@ export const CareerView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Career & Skills</h1>
-        <p className="text-sm text-stone-600 dark:text-stone-400">
+    <div ref={rootRef} className="space-y-6">
+      <div data-gsap-header>
+        <h1 className="life-title text-[var(--text-primary)]">Career & Skills</h1>
+        <p className="life-subtitle mt-1.5">
           Nine rotating CSE tracks prioritizing shipped projects, exercises, and real code over passive courses.
         </p>
       </div>

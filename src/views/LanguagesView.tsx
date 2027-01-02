@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BarChart3, CalendarDays, LayoutGrid } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
 import type { SupportedLanguage } from '../lib/languageCurriculum';
@@ -7,12 +7,15 @@ import { LanguageOverviewGrid } from '../components/languages/LanguageOverviewGr
 import { LanguageWeeklyPlanner } from '../components/languages/LanguageWeeklyPlanner';
 import { LanguageWorkspace } from '../components/languages/LanguageWorkspace';
 import type { LanguageOverviewResponse } from '../components/languages/types';
+import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 type HubView = 'overview' | 'planner' | 'analytics';
 
 export const LanguagesView: React.FC = () => {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<HubView>('overview');
   const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage | null>(null);
+  useSectionMotion(rootRef, [view, selectedLanguage]);
   const [overview, setOverview] = useState<LanguageOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -52,11 +55,11 @@ export const LanguagesView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+    <div ref={rootRef} className="space-y-6">
+      <div data-gsap-header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-50">Languages</h1>
-          <p className="text-sm text-stone-600 dark:text-stone-400">
+          <h1 className="life-title text-[var(--text-primary)]">Languages</h1>
+          <p className="life-subtitle mt-1">
             Dedicated roadmaps, spaced-repetition vocabulary, resources, and AI tutors for French, Tamil, Sanskrit, German, and Spanish.
           </p>
         </div>
