@@ -4,16 +4,21 @@ import {
   Activity,
   BarChart3,
   Bell,
+  Bookmark,
   BookOpen,
   Briefcase,
   CalendarDays,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
+  FileText,
+  Flame,
   FolderKanban,
   GraduationCap,
   Heart,
+  Home,
   Languages,
   LayoutDashboard,
   Library,
@@ -21,13 +26,17 @@ import {
   LogOut,
   Menu,
   Moon,
+  Plane,
   Plus,
+  RotateCcw,
   Search,
   Settings,
+  Sparkles,
   Sun,
   Timer,
   TrendingUp,
   Unlock,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -53,21 +62,37 @@ import type { AppNotification, NavSection } from './types';
 import { AcademicsView } from './views/AcademicsView';
 import { AiPlannerView } from './views/AiPlannerView';
 import { AnalyticsView } from './views/AnalyticsView';
+import { AnnualVisionView } from './views/AnnualVisionView';
+import { BucketListView } from './views/BucketListView';
 import { CalendarView } from './views/CalendarView';
 import { CareerView } from './views/CareerView';
+import { ChallengesView } from './views/ChallengesView';
 import { DashboardView } from './views/DashboardView';
 import { FinanceView } from './views/FinanceView';
 import { GrowthView } from './views/GrowthView';
 import { HabitsView } from './views/HabitsView';
 import { HealthView } from './views/HealthView';
+import { HouseholdView } from './views/HouseholdView';
 import { JournalView } from './views/JournalView';
 import { LanguagesView } from './views/LanguagesView';
+import { LibraryView } from './views/LibraryView';
+import { NotesView } from './views/NotesView';
+import { PeopleView } from './views/PeopleView';
 import { ProjectsView } from './views/ProjectsView';
 import { ReadingView } from './views/ReadingView';
+import { ResetView } from './views/ResetView';
 import { SettingsView } from './views/SettingsView';
 import { TasksView } from './views/TasksView';
+import { TravelView } from './views/TravelView';
 
-type NavGroup = 'Workspace' | 'Growth' | 'Wellbeing' | 'System';
+type NavGroup =
+  | 'Overview'
+  | 'Productivity'
+  | 'Vision & Growth'
+  | 'Health & Self-care'
+  | 'Lifestyle'
+  | 'Academics & Career'
+  | 'Insights';
 
 const NAV_ITEMS: Array<{
   id: NavSection;
@@ -75,25 +100,55 @@ const NAV_ITEMS: Array<{
   group: NavGroup;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'dashboard', label: 'Dashboard', group: 'Workspace', icon: LayoutDashboard },
-  { id: 'planner', label: 'AI Planner', group: 'Workspace', icon: Compass },
-  { id: 'calendar', label: 'Calendar', group: 'Workspace', icon: CalendarDays },
-  { id: 'tasks', label: 'Tasks', group: 'Workspace', icon: CheckSquare },
-  { id: 'academics', label: 'Academics', group: 'Growth', icon: GraduationCap },
-  { id: 'career', label: 'Career & Skills', group: 'Growth', icon: Briefcase },
-  { id: 'growth', label: 'Skills & Growth', group: 'Growth', icon: TrendingUp },
-  { id: 'projects', label: 'Projects', group: 'Growth', icon: FolderKanban },
-  { id: 'languages', label: 'Languages', group: 'Growth', icon: Languages },
-  { id: 'reading', label: 'Books & Reading', group: 'Growth', icon: Library },
-  { id: 'health', label: 'Health & Fitness', group: 'Wellbeing', icon: Activity },
-  { id: 'habits', label: 'Habits & Care', group: 'Wellbeing', icon: Heart },
-  { id: 'finance', label: 'Money & Finance', group: 'Wellbeing', icon: Wallet },
-  { id: 'journal', label: 'Journal', group: 'Wellbeing', icon: BookOpen },
-  { id: 'analytics', label: 'Analytics', group: 'System', icon: BarChart3 },
-  { id: 'settings', label: 'Settings', group: 'System', icon: Settings },
+  { id: 'dashboard', label: 'Dashboard', group: 'Overview', icon: LayoutDashboard },
+  { id: 'planner', label: 'AI Planner', group: 'Productivity', icon: Compass },
+  { id: 'calendar', label: 'Calendar', group: 'Productivity', icon: CalendarDays },
+  { id: 'tasks', label: 'Tasks', group: 'Productivity', icon: CheckSquare },
+  { id: 'notes', label: 'Notes', group: 'Productivity', icon: FileText },
+  { id: 'reset', label: 'Reset', group: 'Productivity', icon: RotateCcw },
+  { id: 'vision', label: 'Your Year', group: 'Vision & Growth', icon: Sparkles },
+  { id: 'bucket_list', label: 'Bucket List', group: 'Vision & Growth', icon: Compass },
+  { id: 'challenges', label: 'Challenges', group: 'Vision & Growth', icon: Flame },
+  { id: 'library', label: 'Library', group: 'Vision & Growth', icon: Bookmark },
+  { id: 'reading', label: 'Books & Reading', group: 'Vision & Growth', icon: Library },
+  { id: 'journal', label: 'Journal', group: 'Vision & Growth', icon: BookOpen },
+  { id: 'health', label: 'Health & Fitness', group: 'Health & Self-care', icon: Activity },
+  { id: 'habits', label: 'Habits & Care', group: 'Health & Self-care', icon: Heart },
+  { id: 'finance', label: 'Money & Finance', group: 'Lifestyle', icon: Wallet },
+  { id: 'travel', label: 'Travel', group: 'Lifestyle', icon: Plane },
+  { id: 'household', label: 'Household', group: 'Lifestyle', icon: Home },
+  { id: 'people', label: 'People', group: 'Lifestyle', icon: Users },
+  { id: 'academics', label: 'Academics', group: 'Academics & Career', icon: GraduationCap },
+  { id: 'career', label: 'Career & Skills', group: 'Academics & Career', icon: Briefcase },
+  { id: 'growth', label: 'Skills & Growth', group: 'Academics & Career', icon: TrendingUp },
+  { id: 'projects', label: 'Projects', group: 'Academics & Career', icon: FolderKanban },
+  { id: 'languages', label: 'Languages', group: 'Academics & Career', icon: Languages },
+  { id: 'analytics', label: 'Analytics', group: 'Insights', icon: BarChart3 },
+  { id: 'settings', label: 'Settings', group: 'Insights', icon: Settings },
 ];
 
-const NAV_GROUPS: NavGroup[] = ['Workspace', 'Growth', 'Wellbeing', 'System'];
+const NAV_GROUPS: NavGroup[] = [
+  'Overview',
+  'Productivity',
+  'Vision & Growth',
+  'Health & Self-care',
+  'Lifestyle',
+  'Academics & Career',
+  'Insights',
+];
+
+const NAV_GROUPS_STORAGE_KEY = 'lifeos_nav_groups_collapsed';
+
+function loadCollapsedGroups(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(NAV_GROUPS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
 
 const MOBILE_TABS: NavSection[] = ['dashboard', 'planner', 'tasks', 'calendar'];
 
@@ -101,6 +156,20 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() =>
+    typeof window !== 'undefined' ? loadCollapsedGroups() : {},
+  );
+  const toggleGroup = (group: NavGroup) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [group]: !prev[group] };
+      try {
+        window.localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const navRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLDivElement>(null);
   const notifPanelRef = useRef<HTMLDivElement>(null);
@@ -190,7 +259,7 @@ export default function App() {
         ease: MOTION_EASE.primary,
       });
     },
-    { scope: navRef, dependencies: [activeNav, sidebarCollapsed, authReady, authUser?.uid, loading] },
+    { scope: navRef, dependencies: [activeNav, sidebarCollapsed, collapsedGroups, authReady, authUser?.uid, loading] },
   );
 
   if (!authReady) {
@@ -349,6 +418,24 @@ export default function App() {
         return <CalendarView />;
       case 'tasks':
         return <TasksView />;
+      case 'notes':
+        return <NotesView />;
+      case 'reset':
+        return <ResetView />;
+      case 'vision':
+        return <AnnualVisionView />;
+      case 'bucket_list':
+        return <BucketListView />;
+      case 'challenges':
+        return <ChallengesView />;
+      case 'library':
+        return <LibraryView />;
+      case 'travel':
+        return <TravelView />;
+      case 'household':
+        return <HouseholdView />;
+      case 'people':
+        return <PeopleView />;
       case 'academics':
         return <AcademicsView />;
       case 'career':
@@ -420,34 +507,46 @@ export default function App() {
           />
           {NAV_GROUPS.map((group) => {
             const items = NAV_ITEMS.filter((i) => i.group === group);
+            const isGroupCollapsed = !collapsed && Boolean(collapsedGroups[group]);
             return (
               <div key={group} className="relative z-10 space-y-0.5">
                 {!collapsed && (
-                  <p className="px-2.5 pb-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-                    {group}
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group)}
+                    aria-expanded={!isGroupCollapsed}
+                    className="w-full flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors"
+                  >
+                    <span className="truncate">{group}</span>
+                    {isGroupCollapsed ? (
+                      <ChevronRight className="h-3 w-3 shrink-0 opacity-70" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+                    )}
+                  </button>
                 )}
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeNav === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      data-nav-id={item.id}
-                      type="button"
-                      onClick={() => setActiveNav(item.id)}
-                      title={collapsed ? item.label : undefined}
-                      className={`group w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap border border-transparent ${
-                        active
-                          ? 'text-[var(--text-primary)] font-medium'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <Icon className={`h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-[1px] ${active ? 'text-brand' : 'text-[var(--text-muted)]'}`} />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
-                    </button>
-                  );
-                })}
+                {!isGroupCollapsed &&
+                  items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeNav === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        data-nav-id={item.id}
+                        type="button"
+                        onClick={() => setActiveNav(item.id)}
+                        title={collapsed ? item.label : undefined}
+                        className={`group w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap border border-transparent ${
+                          active
+                            ? 'text-[var(--text-primary)] font-medium'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <Icon className={`h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-[1px] ${active ? 'text-brand' : 'text-[var(--text-muted)]'}`} />
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                      </button>
+                    );
+                  })}
               </div>
             );
           })}
@@ -727,30 +826,42 @@ export default function App() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-4">
-              {NAV_GROUPS.map((group) => (
-                <div key={group} className="space-y-0.5">
-                  <p className="px-3 pb-1 text-[11px] font-medium text-[var(--text-muted)]">{group}</p>
-                  {NAV_ITEMS.filter((i) => i.group === group).map((item) => {
-                    const Icon = item.icon;
-                    const active = activeNav === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setActiveNav(item.id)}
-                        className={`w-full min-h-[44px] flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
-                          active
-                            ? 'bg-[var(--surface-sunken)] text-[var(--text-primary)] font-medium'
-                            : 'text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        <Icon className={`h-4 w-4 ${active ? 'text-brand' : 'text-[var(--text-muted)]'}`} />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+              {NAV_GROUPS.map((group) => {
+                const isGroupCollapsed = Boolean(collapsedGroups[group]);
+                return (
+                  <div key={group} className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group)}
+                      aria-expanded={!isGroupCollapsed}
+                      className="w-full flex items-center justify-between px-3 pb-1 text-[11px] font-medium text-[var(--text-muted)]"
+                    >
+                      <span>{group}</span>
+                      {isGroupCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    </button>
+                    {!isGroupCollapsed &&
+                      NAV_ITEMS.filter((i) => i.group === group).map((item) => {
+                        const Icon = item.icon;
+                        const active = activeNav === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setActiveNav(item.id)}
+                            className={`w-full min-h-[44px] flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
+                              active
+                                ? 'bg-[var(--surface-sunken)] text-[var(--text-primary)] font-medium'
+                                : 'text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <Icon className={`h-4 w-4 ${active ? 'text-brand' : 'text-[var(--text-muted)]'}`} />
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                );
+              })}
             </div>
             <div className="p-3 border-t border-[var(--border-subtle)] space-y-2">
               <PWAInstallButton />

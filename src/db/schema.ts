@@ -3280,5 +3280,315 @@ export const growthLearningLogs = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Personal Life Management Expansion (Additive Modules)
+// ---------------------------------------------------------------------------
+
+export interface ResetChecklistItem {
+  id: string;
+  label: string;
+  category: string;
+  done: boolean;
+}
+
+export interface VisionPillar {
+  id: string;
+  area: string;
+  intention: string;
+  target: string;
+  progressPercent: number;
+  linkedGoalId: string | null;
+}
+
+export interface VisionMilestone {
+  id: string;
+  title: string;
+  quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+  done: boolean;
+  linkedGoalId: string | null;
+}
+
+export interface TravelItineraryItem {
+  id: string;
+  day: string;
+  title: string;
+  time: string;
+  notes: string;
+}
+
+export interface TravelPackingItem {
+  id: string;
+  item: string;
+  packed: boolean;
+}
+
+export const notes = pgTable(
+  'notes',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    content: text('content').notNull().default(''),
+    folder: text('folder').notNull().default('General'),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    isPinned: boolean('is_pinned').notNull().default(false),
+    isArchived: boolean('is_archived').notNull().default(false),
+    linkedProjectId: text('linked_project_id').references(() => projects.id, { onDelete: 'set null' }),
+    linkedGoalId: text('linked_goal_id').references(() => goals.id, { onDelete: 'set null' }),
+    linkedTaskId: text('linked_task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    linkedSubjectId: text('linked_subject_id').references(() => academicSubjects.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('notes_user_updated_idx').on(table.userId, table.updatedAt),
+    index('notes_user_folder_idx').on(table.userId, table.folder),
+  ],
+);
+
+export const resetSessions = pgTable(
+  'reset_sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    resetType: text('reset_type').notNull().default('weekly'),
+    title: text('title').notNull(),
+    date: text('date').notNull(),
+    status: text('status').notNull().default('in_progress'),
+    checklist: jsonb('checklist').$type<ResetChecklistItem[]>().notNull().default([]),
+    snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull().default({}),
+    wins: text('wins').notNull().default(''),
+    blockers: text('blockers').notNull().default(''),
+    nextFocus: text('next_focus').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('reset_sessions_user_date_idx').on(table.userId, table.date)],
+);
+
+export const annualVisions = pgTable(
+  'annual_visions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    year: integer('year').notNull(),
+    wordOfYear: text('word_of_year').notNull().default(''),
+    theme: text('theme').notNull().default(''),
+    visionStatement: text('vision_statement').notNull().default(''),
+    pillars: jsonb('pillars').$type<VisionPillar[]>().notNull().default([]),
+    quarterlyFocus: jsonb('quarterly_focus')
+      .$type<{ q1: string; q2: string; q3: string; q4: string }>()
+      .notNull()
+      .default({ q1: '', q2: '', q3: '', q4: '' }),
+    milestones: jsonb('milestones').$type<VisionMilestone[]>().notNull().default([]),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('annual_visions_user_year_uq').on(table.userId, table.year)],
+);
+
+export const bucketListItems = pgTable(
+  'bucket_list_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    category: text('category').notNull().default('Experience'),
+    location: text('location').notNull().default(''),
+    targetTimeframe: text('target_timeframe').notNull().default(''),
+    priority: text('priority').notNull().default('medium'),
+    status: text('status').notNull().default('dream'),
+    estimatedCost: numeric('estimated_cost', { precision: 12, scale: 2 }),
+    completedDate: text('completed_date'),
+    memories: text('memories').notNull().default(''),
+    linkedGoalId: text('linked_goal_id').references(() => goals.id, { onDelete: 'set null' }),
+    linkedProjectId: text('linked_project_id').references(() => projects.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('bucket_list_user_status_idx').on(table.userId, table.status)],
+);
+
+export const challenges = pgTable(
+  'challenges',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    category: text('category').notNull().default('Personal'),
+    durationDays: integer('duration_days').notNull().default(30),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date').notNull(),
+    status: text('status').notNull().default('active'),
+    rules: jsonb('rules').$type<string[]>().notNull().default([]),
+    dailyTarget: text('daily_target').notNull().default(''),
+    linkedHabitId: text('linked_habit_id').references(() => habits.id, { onDelete: 'set null' }),
+    currentStreak: integer('current_streak').notNull().default(0),
+    bestStreak: integer('best_streak').notNull().default(0),
+    completedDaysCount: integer('completed_days_count').notNull().default(0),
+    reward: text('reward').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('challenges_user_status_idx').on(table.userId, table.status)],
+);
+
+export const challengeLogs = pgTable(
+  'challenge_logs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    challengeId: text('challenge_id')
+      .notNull()
+      .references(() => challenges.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    completed: boolean('completed').notNull().default(true),
+    note: text('note').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('challenge_logs_ch_date_uq').on(table.challengeId, table.date),
+    index('challenge_logs_user_idx').on(table.userId),
+  ],
+);
+
+export const libraryResources = pgTable(
+  'library_resources',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    resourceType: text('resource_type').notNull().default('article'),
+    authorOrCreator: text('author_or_creator').notNull().default(''),
+    url: text('url').notNull().default(''),
+    topic: text('topic').notNull().default('General'),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    status: text('status').notNull().default('to_consume'),
+    rating: integer('rating'),
+    notes: text('notes').notNull().default(''),
+    linkedSubjectId: text('linked_subject_id').references(() => academicSubjects.id, { onDelete: 'set null' }),
+    linkedLanguageId: text('linked_language_id').references(() => languageTracks.id, { onDelete: 'set null' }),
+    linkedProjectId: text('linked_project_id').references(() => projects.id, { onDelete: 'set null' }),
+    linkedGoalId: text('linked_goal_id').references(() => goals.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('library_resources_user_status_idx').on(table.userId, table.status)],
+);
+
+export const householdItems = pgTable(
+  'household_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    itemType: text('item_type').notNull().default('chore'),
+    title: text('title').notNull(),
+    roomOrArea: text('room_or_area').notNull().default('Room'),
+    status: text('status').notNull().default('pending'),
+    quantity: text('quantity').notNull().default(''),
+    dueDate: text('due_date'),
+    recurrence: text('recurrence').notNull().default('none'),
+    estimatedCost: numeric('estimated_cost', { precision: 12, scale: 2 }),
+    vendorOrWarranty: text('vendor_or_warranty').notNull().default(''),
+    linkedCalendarEventId: text('linked_calendar_event_id').references(() => calendarEvents.id, { onDelete: 'set null' }),
+    linkedTaskId: text('linked_task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('household_items_user_type_idx').on(table.userId, table.itemType)],
+);
+
+export const peopleContacts = pgTable(
+  'people_contacts',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    relationship: text('relationship').notNull().default('friend'),
+    birthday: text('birthday'),
+    importantDateLabel: text('important_date_label').notNull().default(''),
+    importantDate: text('important_date'),
+    phone: text('phone').notNull().default(''),
+    email: text('email').notNull().default(''),
+    location: text('location').notNull().default(''),
+    cadenceDays: integer('cadence_days'),
+    lastContactedDate: text('last_contacted_date'),
+    nextReminderDate: text('next_reminder_date'),
+    giftIdeas: text('gift_ideas').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    linkedCalendarEventId: text('linked_calendar_event_id').references(() => calendarEvents.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('people_contacts_user_rel_idx').on(table.userId, table.relationship)],
+);
+
+export const peopleInteractions = pgTable(
+  'people_interactions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    contactId: text('contact_id')
+      .notNull()
+      .references(() => peopleContacts.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    channel: text('channel').notNull().default('call'),
+    summary: text('summary').notNull(),
+    followUp: text('follow_up').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('people_interactions_contact_idx').on(table.contactId)],
+);
+
+export const travelTrips = pgTable(
+  'travel_trips',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => profiles.uid, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    destination: text('destination').notNull(),
+    origin: text('origin').notNull().default(''),
+    startDate: text('start_date'),
+    endDate: text('end_date'),
+    status: text('status').notNull().default('planning'),
+    academicYear: text('academic_year').notNull().default(''),
+    budgetAmount: numeric('budget_amount', { precision: 12, scale: 2 }),
+    tripGroupId: text('trip_group_id').notNull().default(''),
+    itinerary: jsonb('itinerary').$type<TravelItineraryItem[]>().notNull().default([]),
+    packingList: jsonb('packing_list').$type<TravelPackingItem[]>().notNull().default([]),
+    linkedCalendarEventId: text('linked_calendar_event_id').references(() => calendarEvents.id, { onDelete: 'set null' }),
+    notes: text('notes').notNull().default(''),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('travel_trips_user_start_idx').on(table.userId, table.startDate)],
+);
+
 
 

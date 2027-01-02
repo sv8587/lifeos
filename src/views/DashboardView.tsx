@@ -8,13 +8,17 @@ import {
   Droplets,
   Eye,
   EyeOff,
+  Flame,
   Lock,
   Maximize2,
+  Plane,
   Plus,
   RotateCcw,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   Timer,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -118,8 +122,13 @@ const DEFAULT_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'finance_summary', label: 'Money & Budget', visible: true, size: 'sm', order: 9 },
   { id: 'reading_progress', label: 'Reading Progress', visible: true, size: 'sm', order: 10 },
   { id: 'growth_focus', label: 'Monthly Skill Tracks', visible: true, size: 'md', order: 11 },
-  { id: 'journal', label: 'Daily Reflection', visible: true, size: 'md', order: 12 },
-  { id: 'focus', label: 'Weekly Focus', visible: true, size: 'md', order: 13 },
+  { id: 'challenges', label: 'Current Challenges', visible: true, size: 'md', order: 12 },
+  { id: 'annual_vision', label: 'Annual Vision Progress', visible: true, size: 'sm', order: 13 },
+  { id: 'personal_reminders', label: 'Personal Reminders', visible: true, size: 'md', order: 14 },
+  { id: 'upcoming_travel', label: 'Upcoming Travel', visible: true, size: 'sm', order: 15 },
+  { id: 'learning_progress', label: 'Learning Progress', visible: true, size: 'md', order: 16 },
+  { id: 'journal', label: 'Daily Reflection', visible: true, size: 'md', order: 17 },
+  { id: 'focus', label: 'Weekly Focus', visible: true, size: 'md', order: 18 },
 ];
 
 const QUICK_MOODS = ['Calm', 'Focused', 'Tired', 'Balanced', 'Low', 'Energized'];
@@ -174,6 +183,23 @@ export const DashboardView: React.FC = () => {
     finance?: { currency: string; expenses: number; remaining: number | null; budgetPct: number | null };
     reading?: { completedYear: number; annualTarget: number; currentBook: string | null; currentPct: number };
     growth?: { monthName: string; academicTitle: string; academicPct: number; nonAcadTitle: string; nonAcadPct: number; totalHours: number; upcomingMilestone: string | null };
+    expansion?: {
+      challenges: Array<{ id: string; title: string; durationDays: number; currentStreak: number; completedDaysCount: number }>;
+      vision: { year: number; wordOfYear: string; theme: string; avgPillarProgress: number; milestonesDone: number; milestonesTotal: number; hasVision: boolean };
+      reminders: {
+        upcomingBirthdays: Array<{ id: string; name: string; birthday: string; daysUntil: number }>;
+        overdueContacts: Array<{ id: string; name: string; relationship: string }>;
+        householdDue: Array<{ id: string; title: string; itemType: string; status: string; dueDate: string | null }>;
+      };
+      travel: Array<{ id: string; title: string; destination: string; startDate: string | null; status: string }>;
+      learning: {
+        languages: Array<{ id: string; language: string; currentLevel: string; streakDays: number }>;
+        booksReading: number;
+        booksCompleted: number;
+        libraryTotal: number;
+        libraryInProgress: number;
+      };
+    };
   }>({});
 
   const [aiNote, setAiNote] = useState('');
@@ -238,11 +264,13 @@ export const DashboardView: React.FC = () => {
       authFetch(`/api/finance/overview?month=${monthKey}`).then((r) => (r.ok ? r.json() : null)),
       authFetch(`/api/reading/overview?year=${yearNum}`).then((r) => (r.ok ? r.json() : null)),
       authFetch(`/api/growth/overview?year=2027&month=${monthNum}`).then((r) => (r.ok ? r.json() : null)),
-    ]).then(([finR, readR, growR]) => {
+      authFetch('/api/life/dashboard-summary').then((r) => (r.ok ? r.json() : null)),
+    ]).then(([finR, readR, growR, expR]) => {
       if (!active) return;
       const fin = finR.status === 'fulfilled' ? finR.value : null;
       const read = readR.status === 'fulfilled' ? readR.value : null;
       const grow = growR.status === 'fulfilled' ? growR.value : null;
+      const exp = expR.status === 'fulfilled' ? expR.value : null;
       const curBook = read?.books?.find((b: { status: string }) => b.status === 'currently_reading') || null;
       setLifeSnap({
         finance: fin
@@ -272,6 +300,7 @@ export const DashboardView: React.FC = () => {
               upcomingMilestone: grow.upcomingMilestones?.[0]?.title || null,
             }
           : undefined,
+        expansion: exp || undefined,
       });
     });
     return () => { active = false; };
@@ -1275,6 +1304,205 @@ export const DashboardView: React.FC = () => {
                     </div>
                   ) : (
                     <p className="text-xs text-stone-500">Take two quiet minutes to note what went well and what can wait.</p>
+                  )}
+                </section>
+              );
+            }
+
+            if (w.id === 'challenges') {
+              const list = lifeSnap.expansion?.challenges || [];
+              return (
+                <section
+                  key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-3`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+                      <Flame className="h-4 w-4 text-brand" /> Current challenges
+                    </h2>
+                    <button type="button" onClick={() => setActiveNav('challenges')} className="text-xs text-brand hover:underline">
+                      Open
+                    </button>
+                  </div>
+                  {list.length === 0 ? (
+                    <p className="text-xs text-stone-500">No active challenges yet. Start a 7, 21, or 30-day sprint.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {list.map((ch) => {
+                        const pct = ch.durationDays > 0 ? Math.min(100, Math.round((ch.completedDaysCount / ch.durationDays) * 100)) : 0;
+                        return (
+                          <div key={ch.id} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="truncate text-[var(--text-primary)]">{ch.title}</span>
+                              <span className="font-mono-num text-[var(--text-muted)] shrink-0 ml-2">{ch.currentStreak}d · {pct}%</span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
+                              <div className="h-full bg-[var(--brand-primary)] rounded-full" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            }
+
+            if (w.id === 'annual_vision') {
+              const v = lifeSnap.expansion?.vision;
+              return (
+                <section
+                  key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-between gap-2.5`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+                      <Sparkles className="h-4 w-4 text-brand" /> {v?.year || today.slice(0, 4)} Vision
+                    </h2>
+                    <button type="button" onClick={() => setActiveNav('vision')} className="text-xs text-brand hover:underline">
+                      Open
+                    </button>
+                  </div>
+                  {v?.hasVision ? (
+                    <div className="space-y-1.5">
+                      <p className="text-lg font-medium text-[var(--text-primary)]">{v.wordOfYear || 'Set your word'}</p>
+                      <p className="text-xs text-[var(--text-secondary)] font-mono-num">
+                        Pillars {v.avgPillarProgress}% · Milestones {v.milestonesDone}/{v.milestonesTotal}
+                      </p>
+                      <div className="h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
+                        <div className="h-full bg-[var(--accent-sage)] rounded-full" style={{ width: `${v.avgPillarProgress}%` }} />
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-stone-500">Define your word of the year, 7 life pillars, and quarterly milestones.</p>
+                  )}
+                </section>
+              );
+            }
+
+            if (w.id === 'personal_reminders') {
+              const rem = lifeSnap.expansion?.reminders;
+              const bdays = rem?.upcomingBirthdays || [];
+              const overdue = rem?.overdueContacts || [];
+              const hh = rem?.householdDue || [];
+              const total = bdays.length + overdue.length + hh.length;
+              return (
+                <section
+                  key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+                      <Users className="h-4 w-4 text-brand" /> Personal reminders
+                    </h2>
+                    <div className="flex items-center gap-2 text-xs">
+                      <button type="button" onClick={() => setActiveNav('people')} className="text-brand hover:underline">People</button>
+                      <button type="button" onClick={() => setActiveNav('household')} className="text-[var(--text-muted)] hover:underline">Household</button>
+                    </div>
+                  </div>
+                  {total === 0 ? (
+                    <p className="text-xs text-stone-500">All caught up on birthdays, check-ins, and household reminders.</p>
+                  ) : (
+                    <div className="space-y-1.5 text-xs">
+                      {bdays.map((b) => (
+                        <div key={`b_${b.id}`} className="flex items-center justify-between">
+                          <span className="truncate">{b.name}&apos;s birthday</span>
+                          <span className="font-mono-num text-brand shrink-0">{b.daysUntil === 0 ? 'Today' : `in ${b.daysUntil}d`}</span>
+                        </div>
+                      ))}
+                      {overdue.map((c) => (
+                        <div key={`o_${c.id}`} className="flex items-center justify-between text-[var(--accent-amber)]">
+                          <span className="truncate">Check in: {c.name}</span>
+                          <span className="capitalize shrink-0">{c.relationship}</span>
+                        </div>
+                      ))}
+                      {hh.map((h) => (
+                        <div key={`h_${h.id}`} className="flex items-center justify-between text-[var(--text-secondary)]">
+                          <span className="truncate">{h.title}</span>
+                          <span className="font-mono-num shrink-0">{h.dueDate ? formatDate(h.dueDate) : h.status.replace('_', ' ')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            }
+
+            if (w.id === 'upcoming_travel') {
+              const trips = lifeSnap.expansion?.travel || [];
+              return (
+                <section
+                  key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+                      <Plane className="h-4 w-4 text-brand" /> Upcoming travel
+                    </h2>
+                    <button type="button" onClick={() => setActiveNav('travel')} className="text-xs text-brand hover:underline">
+                      Open
+                    </button>
+                  </div>
+                  {trips.length === 0 ? (
+                    <p className="text-xs text-stone-500">No upcoming trips planned yet.</p>
+                  ) : (
+                    <div className="space-y-1.5 text-xs">
+                      {trips.map((t) => (
+                        <div key={t.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[var(--text-primary)]">{t.title}</span>
+                          <span className="font-mono-num text-[var(--text-muted)] shrink-0">{t.startDate ? formatDate(t.startDate) : t.destination}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            }
+
+            if (w.id === 'learning_progress') {
+              const lp = lifeSnap.expansion?.learning;
+              return (
+                <section
+                  key={w.id}
+                  data-widget-id={w.id}
+                  data-gsap-stagger
+                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Learning progress</h2>
+                    <div className="flex items-center gap-2 text-xs">
+                      <button type="button" onClick={() => setActiveNav('library')} className="text-brand hover:underline">Library</button>
+                      <button type="button" onClick={() => setActiveNav('languages')} className="text-[var(--text-muted)] hover:underline">Languages</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="rounded-lg bg-[var(--surface-sunken)] p-2">
+                      <p className="text-[10px] text-[var(--text-muted)]">Books</p>
+                      <p className="font-mono-num text-sm font-medium">{lp?.booksReading ?? 0} active</p>
+                    </div>
+                    <div className="rounded-lg bg-[var(--surface-sunken)] p-2">
+                      <p className="text-[10px] text-[var(--text-muted)]">Library</p>
+                      <p className="font-mono-num text-sm font-medium">{lp?.libraryTotal ?? 0} saved</p>
+                    </div>
+                    <div className="rounded-lg bg-[var(--surface-sunken)] p-2">
+                      <p className="text-[10px] text-[var(--text-muted)]">Languages</p>
+                      <p className="font-mono-num text-sm font-medium">{lp?.languages?.length ?? 0} tracks</p>
+                    </div>
+                  </div>
+                  {lp?.languages && lp.languages.length > 0 && (
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--text-secondary)]">
+                      {lp.languages.map((lang) => (
+                        <span key={lang.id}>{lang.language} · {lang.currentLevel}</span>
+                      ))}
+                    </div>
                   )}
                 </section>
               );
