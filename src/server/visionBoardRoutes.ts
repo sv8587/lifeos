@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Router } from 'express';
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import { Pool } from 'pg';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import {
@@ -34,6 +35,228 @@ const router = Router();
 router.use(requireAuth);
 
 const genId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 12)}`;
+
+const PG_SCHEMA_MISSING_CODES = new Set(['42P01', '42703']);
+const PG_CONN_ERROR_CODES = new Set([
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EHOSTUNREACH',
+  '57P01',
+  '57P02',
+  '57P03',
+  '08000',
+  '08001',
+  '08003',
+  '08004',
+  '08006',
+  '08007',
+]);
+
+function extractPgErrorCode(err: unknown): string {
+  if (!err || typeof err !== 'object') return '';
+  const e = err as { code?: unknown; cause?: { code?: unknown } };
+  if (typeof e.code === 'string' && e.code) return e.code;
+  if (e.cause && typeof e.cause.code === 'string' && e.cause.code) return e.cause.code;
+  return '';
+}
+
+function logVisionBoardError(context: string, err: unknown): string {
+  const code = extractPgErrorCode(err) || 'UNKNOWN';
+  const name = err instanceof Error ? err.name : typeof err;
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  const causeMsg =
+    err && typeof err === 'object' && 'cause' in err && (err as { cause?: unknown }).cause instanceof Error
+      ? ((err as { cause: Error }).cause.message || '').slice(0, 220)
+      : '';
+  console.error(`[vision-board] ${context} failed`, {
+    code,
+    name,
+    message: rawMessage.slice(0, 260),
+    ...(causeMsg ? { cause: causeMsg } : {}),
+  });
+  return code;
+}
+
+function sendClassifiedVisionBoardError(
+  res: { status: (c: number) => { json: (b: unknown) => void } },
+  context: string,
+  err: unknown,
+  fallbackMessage: string,
+): void {
+  const code = logVisionBoardError(context, err);
+  if (PG_SCHEMA_MISSING_CODES.has(code)) {
+    res.status(503).json({
+      code: 'DB_SCHEMA_MISSING',
+      error:
+        'The Vision Board database tables are not set up in this environment yet. Sync the database schema to enable your saved collage.',
+    });
+    return;
+  }
+  if (code === '42501') {
+    res.status(503).json({
+      code: 'DB_PERMISSION_DENIED',
+      error: 'Database permissions prevented loading your Vision Board.',
+    });
+    return;
+  }
+  if (PG_CONN_ERROR_CODES.has(code)) {
+    res.status(503).json({
+      code: 'DB_UNAVAILABLE',
+      error: 'The database is temporarily unavailable. Please try again in a moment.',
+    });
+    return;
+  }
+  res.status(500).json({
+    code: 'DB_ERROR',
+    error: fallbackMessage,
+  });
+}
+
+const VISION_BOARD_DDL = [
+  `ALTER TABLE public.user_preferences ADD COLUMN IF NOT EXISTS show_vision_board_on_login boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE public.user_preferences ADD COLUMN IF NOT EXISTS vision_board_animations boolean NOT NULL DEFAULT true`,
+  `CREATE TABLE IF NOT EXISTS public.vision_boards (
+    id text PRIMARY KEY,
+    user_id text NOT NULL REFERENCES public.profiles(uid) ON DELETE CASCADE,
+    year integer NOT NULL,
+    title text NOT NULL DEFAULT '2027 — The year I become her.',
+    main_affirmation text NOT NULL DEFAULT 'Dream boldly. Live fully. Become intentionally.',
+    supporting_message text NOT NULL DEFAULT 'A year of financial independence, strength, adventure, creativity and meaningful connections.',
+    hero_intention text NOT NULL DEFAULT '',
+    layout_mode text NOT NULL DEFAULT 'editorial',
+    hero_images jsonb NOT NULL DEFAULT '[]'::jsonb,
+    affirmations jsonb NOT NULL DEFAULT '[]'::jsonb,
+    categories jsonb NOT NULL DEFAULT '[]'::jsonb,
+    goals jsonb NOT NULL DEFAULT '[]'::jsonb,
+    destinations jsonb NOT NULL DEFAULT '[]'::jsonb,
+    journal_prompts jsonb NOT NULL DEFAULT '[]'::jsonb,
+    hide_private_health_details boolean NOT NULL DEFAULT true,
+    created_at timestamp without time zone NOT NULL DEFAULT now(),
+    updated_at timestamp without time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS vision_boards_user_year_uq ON public.vision_boards (user_id, year)`,
+  `CREATE TABLE IF NOT EXISTS public.vision_board_media (
+    id text PRIMARY KEY,
+    user_id text NOT NULL REFERENCES public.profiles(uid) ON DELETE CASCADE,
+    mime_type text NOT NULL,
+    data_base64 text NOT NULL,
+    filename text NOT NULL DEFAULT 'image',
+    size_bytes integer NOT NULL DEFAULT 0,
+    created_at timestamp without time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS vision_board_media_user_idx ON public.vision_board_media (user_id)`,
+];
+
+let schemaEnsureState: 'idle' | 'ready' | 'unavailable' = 'idle';
+let schemaEnsureInFlight: Promise<boolean> | null = null;
+
+/**
+ * Idempotently verifies that Vision Board tables and columns exist.
+ * When DDL credentials are present via SQL_ADMIN_USER/SQL_ADMIN_PASSWORD,
+ * creates missing tables/columns non-destructively without touching existing data.
+ */
+export async function ensureVisionBoardSchema(): Promise<boolean> {
+  if (schemaEnsureState === 'ready') return true;
+  if (schemaEnsureInFlight) return schemaEnsureInFlight;
+
+  schemaEnsureInFlight = (async () => {
+    const host = process.env['SQL_HOST'];
+    const database = process.env['SQL_DB_NAME'];
+    const adminUser = process.env['SQL_ADMIN_USER'];
+    const adminPassword = process.env['SQL_ADMIN_PASSWORD'];
+    const runtimeUser = process.env['SQL_USER'];
+
+    if (!host || !database || !adminUser || !adminPassword) {
+      // Runtime user lacks DDL permissions in managed environments; just log once if tables are absent.
+      try {
+        await db.select({ id: visionBoards.id }).from(visionBoards).limit(1);
+        await db.select({ id: visionBoardMedia.id }).from(visionBoardMedia).limit(1);
+        schemaEnsureState = 'ready';
+        return true;
+      } catch (err) {
+        const code = extractPgErrorCode(err);
+        if (PG_SCHEMA_MISSING_CODES.has(code)) {
+          schemaEnsureState = 'unavailable';
+          console.error('[vision-board] Schema missing in database and no DDL credentials configured.', {
+            code,
+            database,
+          });
+        } else {
+          logVisionBoardError('schema-probe', err);
+        }
+        return false;
+      }
+    }
+
+    const adminPool = new Pool({
+      host,
+      database,
+      user: adminUser,
+      password: adminPassword,
+      max: 1,
+      connectionTimeoutMillis: 10000,
+    });
+    try {
+      for (const stmt of VISION_BOARD_DDL) {
+        await adminPool.query(stmt);
+      }
+      if (runtimeUser && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(runtimeUser)) {
+        await adminPool.query(
+          `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.vision_boards, public.vision_board_media TO "${runtimeUser}"`,
+        );
+      }
+      schemaEnsureState = 'ready';
+      return true;
+    } catch (err) {
+      logVisionBoardError('schema-ensure', err);
+      return false;
+    } finally {
+      await adminPool.end().catch(() => undefined);
+    }
+  })().finally(() => {
+    schemaEnsureInFlight = null;
+  });
+
+  return schemaEnsureInFlight;
+}
+
+const EMPTY_METRICS_BUNDLE = {
+  liveMetrics: {
+    earnedIncomeInYear: 0,
+    paidFreelanceInYear: 0,
+    financeIncomeInYear: 0,
+    internshipsAccepted: 0,
+    internshipsActivePipeline: 0,
+    projectsCompleted: 0,
+    projectsInProgress: 0,
+    freelanceActiveClients: 0,
+    freelancePaidCount: 0,
+    ossCompleted: 0,
+    tripsCompleted: 0,
+    tripsPlanned: 0,
+    workoutsCount: 0,
+    workoutMinutes: 0,
+    activeHabitCount: 0,
+    habitCheckinsCount: 0,
+    privateWeightProgress: { hasLogs: false, lostKg: 0, logsCount: 0 },
+  },
+  linkOptions: {
+    projects: [] as Array<{ id: string; name: string; status: string; progressPercent: number }>,
+    tasks: [] as Array<{ id: string; title: string; status: string }>,
+    events: [] as Array<{ id: string; title: string; date: string }>,
+    trips: [] as Array<{ id: string; title: string; destination: string; status: string }>,
+  },
+};
+
+async function computeLiveMetricsSafe(uid: string, year: number) {
+  try {
+    return await computeLiveMetricsAndLinks(uid, year);
+  } catch (err) {
+    logVisionBoardError('computeLiveMetricsAndLinks', err);
+    return EMPTY_METRICS_BUNDLE;
+  }
+}
 
 const imageRefSchema = z.object({
   id: z.string().min(1).max(80),
@@ -375,7 +598,7 @@ router.get('/:year', async (req: AuthRequest, res) => {
         .from(visionBoards)
         .where(and(eq(visionBoards.userId, uid), eq(visionBoards.year, year)))
         .limit(1),
-      computeLiveMetricsAndLinks(uid, year),
+      computeLiveMetricsSafe(uid, year),
     ]);
 
     const board = rows[0] || null;
@@ -383,16 +606,21 @@ router.get('/:year', async (req: AuthRequest, res) => {
     if (board) {
       const mediaIds = collectMediaIds(board);
       if (mediaIds.length > 0) {
-        const mediaRows = await db
-          .select({
-            id: visionBoardMedia.id,
-            mimeType: visionBoardMedia.mimeType,
-            dataBase64: visionBoardMedia.dataBase64,
-          })
-          .from(visionBoardMedia)
-          .where(and(eq(visionBoardMedia.userId, uid), inArray(visionBoardMedia.id, mediaIds)));
-        for (const m of mediaRows) {
-          mediaMap[m.id] = `data:${m.mimeType};base64,${m.dataBase64}`;
+        try {
+          const mediaRows = await db
+            .select({
+              id: visionBoardMedia.id,
+              mimeType: visionBoardMedia.mimeType,
+              dataBase64: visionBoardMedia.dataBase64,
+            })
+            .from(visionBoardMedia)
+            .where(and(eq(visionBoardMedia.userId, uid), inArray(visionBoardMedia.id, mediaIds)));
+          for (const m of mediaRows) {
+            mediaMap[m.id] = `data:${m.mimeType};base64,${m.dataBase64}`;
+          }
+        } catch (mediaErr) {
+          // Keep the board usable even if an uploaded media lookup fails
+          logVisionBoardError('GET /api/vision-board/:year media lookup', mediaErr);
         }
       }
     }
@@ -404,8 +632,12 @@ router.get('/:year', async (req: AuthRequest, res) => {
       ...metricsBundle,
     });
   } catch (err) {
-    console.error('GET /api/vision-board/:year failed:', err);
-    res.status(500).json({ error: 'Could not load your Vision Board.' });
+    sendClassifiedVisionBoardError(
+      res,
+      'GET /api/vision-board/:year',
+      err,
+      'Could not load your Vision Board.',
+    );
   }
 });
 
@@ -426,7 +658,7 @@ router.post('/:year/init', async (req: AuthRequest, res) => {
       .limit(1);
 
     if (existing[0]) {
-      const metricsBundle = await computeLiveMetricsAndLinks(uid, year);
+      const metricsBundle = await computeLiveMetricsSafe(uid, year);
       res.json({ board: existing[0], mediaMap: {}, ...metricsBundle });
       return;
     }
@@ -456,11 +688,15 @@ router.post('/:year/init', async (req: AuthRequest, res) => {
       })
       .returning();
 
-    const metricsBundle = await computeLiveMetricsAndLinks(uid, year);
+    const metricsBundle = await computeLiveMetricsSafe(uid, year);
     res.status(201).json({ board: created, mediaMap: {}, ...metricsBundle });
   } catch (err) {
-    console.error('POST /api/vision-board/:year/init failed:', err);
-    res.status(500).json({ error: 'Could not initialize your Vision Board.' });
+    sendClassifiedVisionBoardError(
+      res,
+      'POST /api/vision-board/:year/init',
+      err,
+      'Could not initialize your Vision Board.',
+    );
   }
 });
 
@@ -569,8 +805,12 @@ router.put('/:year', async (req: AuthRequest, res) => {
 
     res.json({ board: updated });
   } catch (err) {
-    console.error('PUT /api/vision-board/:year failed:', err);
-    res.status(500).json({ error: 'Could not save your Vision Board.' });
+    sendClassifiedVisionBoardError(
+      res,
+      'PUT /api/vision-board/:year',
+      err,
+      'Could not save your Vision Board.',
+    );
   }
 });
 
@@ -600,8 +840,12 @@ router.post('/media', async (req: AuthRequest, res) => {
       dataUrl: `data:${mimeType};base64,${dataBase64}`,
     });
   } catch (err) {
-    console.error('POST /api/vision-board/media failed:', err);
-    res.status(500).json({ error: 'Could not upload image.' });
+    sendClassifiedVisionBoardError(
+      res,
+      'POST /api/vision-board/media',
+      err,
+      'Could not upload image.',
+    );
   }
 });
 
@@ -615,8 +859,12 @@ router.delete('/media/:id', async (req: AuthRequest, res) => {
       .where(and(eq(visionBoardMedia.id, id), eq(visionBoardMedia.userId, uid)));
     res.json({ ok: true });
   } catch (err) {
-    console.error('DELETE /api/vision-board/media/:id failed:', err);
-    res.status(500).json({ error: 'Could not remove image.' });
+    sendClassifiedVisionBoardError(
+      res,
+      'DELETE /api/vision-board/media/:id',
+      err,
+      'Could not remove image.',
+    );
   }
 });
 

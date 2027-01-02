@@ -19,7 +19,7 @@ import type { VisionBoardAffirmation, VisionBoardImageRef } from '../db/schema';
 import { ScrapbookPhotoCard } from '../components/vision/ScrapbookPhotoCard';
 import { VisionImagePicker } from '../components/vision/VisionImagePicker';
 import { ConfirmDialog, ModalShell } from '../components/ui/LifePrimitives';
-import { authFetch } from '../lib/firebase';
+import { auth, authFetch } from '../lib/firebase';
 import { resolveVisionImageSrc } from '../lib/visionBoardAssets';
 import { DEFAULT_HERO_IMAGES, VISION_BOARD_YEAR } from '../lib/visionBoardDefaults';
 import { useAppStore } from '../store/useAppStore';
@@ -49,6 +49,94 @@ interface ApiResponse {
   mediaMap: Record<string, string>;
 }
 
+interface BoardErrorState {
+  code: string;
+  title: string;
+  message: string;
+}
+
+function classifyClientError(input: {
+  status?: number;
+  serverCode?: string;
+  serverError?: string;
+  isNonJson?: boolean;
+  err?: unknown;
+}): BoardErrorState {
+  const { status, serverCode, serverError, isNonJson, err } = input;
+  if (serverCode === 'AUTH_REQUIRED' || serverCode === 'AUTH_INVALID' || status === 401 || status === 403) {
+    return {
+      code: serverCode || 'AUTH_REQUIRED',
+      title: 'Sign-in required',
+      message: 'Your session is not ready or has expired. Please sign in again to view your Vision Board.',
+    };
+  }
+  if (serverCode === 'DB_SCHEMA_MISSING') {
+    return {
+      code: serverCode,
+      title: 'Vision Board setup needed',
+      message:
+        serverError ||
+        'The Vision Board database tables are not set up in this environment yet. Sync the database schema to enable your saved collage.',
+    };
+  }
+  if (serverCode === 'DB_PERMISSION_DENIED') {
+    return {
+      code: serverCode,
+      title: 'Database access unavailable',
+      message: serverError || 'Database permissions prevented loading your Vision Board.',
+    };
+  }
+  if (serverCode === 'DB_UNAVAILABLE') {
+    return {
+      code: serverCode,
+      title: 'Database unavailable',
+      message: serverError || 'The database is temporarily unavailable. Please try again in a moment.',
+    };
+  }
+  if (status === 404) {
+    return {
+      code: 'NOT_FOUND',
+      title: 'Vision Board unavailable',
+      message: 'The Vision Board service endpoint could not be reached on this deployment.',
+    };
+  }
+  if (status === 502 || status === 503 || status === 504) {
+    return {
+      code: 'BACKEND_UNAVAILABLE',
+      title: 'Service temporarily unavailable',
+      message: serverError || 'The server is temporarily unavailable. Please try again in a moment.',
+    };
+  }
+  if (isNonJson) {
+    return {
+      code: 'NON_JSON',
+      title: 'Unexpected server response',
+      message: 'The server returned an unexpected response while loading your Vision Board.',
+    };
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      code: 'OFFLINE',
+      title: 'You are offline',
+      message: 'Reconnect to the internet to load your saved Vision Board.',
+    };
+  }
+  if (err instanceof TypeError) {
+    return {
+      code: 'NETWORK_ERROR',
+      title: 'Connection interrupted',
+      message: 'Could not reach the LifeOS server. Check your connection and try again.',
+    };
+  }
+  return {
+    code: serverCode || 'DB_ERROR',
+    title: 'Could not load board',
+    message:
+      serverError ||
+      (err instanceof Error && err.message ? err.message : 'Could not load your Vision Board.'),
+  };
+}
+
 interface VisionBoardViewProps {
   onEnterApp?: (targetNav?: NavSection) => void;
   playOpeningAnimation?: boolean;
@@ -75,11 +163,12 @@ export const VisionBoardView: React.FC<VisionBoardViewProps> = ({
   const pushToast = useAppStore((s) => s.pushToast);
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<BoardErrorState | null>(null);
   const [exists, setExists] = useState(true);
   const [board, setBoard] = useState<VisionBoardRecord | null>(null);
   const [snapshot, setSnapshot] = useState<VisionBoardRecord | null>(null);
   const [mediaMap, setMediaMap] = useState<Record<string, string>>({});
+  const loadRequestIdRef = useRef(0);
 
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -178,14 +267,46 @@ export const VisionBoardView: React.FC<VisionBoardViewProps> = ({
   );
 
   const loadBoard = useCallback(async () => {
+    const reqId = ++loadRequestIdRef.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await authFetch(`/api/vision-board/${VISION_BOARD_YEAR}`);
-      const data = (await res.json().catch(() => ({}))) as Partial<ApiResponse> & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not load your Vision Board.');
+      await auth.authStateReady();
+      if (loadRequestIdRef.current !== reqId) return;
+      if (!auth.currentUser) {
+        setError(classifyClientError({ serverCode: 'AUTH_REQUIRED' }));
+        return;
       }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setError(classifyClientError({}));
+        return;
+      }
+
+      const res = await authFetch(`/api/vision-board/${VISION_BOARD_YEAR}`);
+      if (loadRequestIdRef.current !== reqId) return;
+
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      const data = isJson
+        ? ((await res.json().catch(() => null)) as (Partial<ApiResponse> & { error?: string; code?: string }) | null)
+        : null;
+
+      if (!res.ok) {
+        setError(
+          classifyClientError({
+            status: res.status,
+            serverCode: data?.code,
+            serverError: data?.error,
+            isNonJson: !isJson,
+          }),
+        );
+        return;
+      }
+      if (!isJson || !data) {
+        setError(classifyClientError({ isNonJson: true }));
+        return;
+      }
+
       setMediaMap(data.mediaMap || {});
       if (data.exists && data.board) {
         setExists(true);
@@ -195,7 +316,7 @@ export const VisionBoardView: React.FC<VisionBoardViewProps> = ({
           void authFetch(`/api/vision-board/${VISION_BOARD_YEAR}`, {
             method: 'PUT',
             body: JSON.stringify({ heroImages: DEFAULT_HERO_IMAGES }),
-          });
+          }).catch(() => undefined);
         } else {
           setBoard(data.board);
         }
@@ -204,9 +325,12 @@ export const VisionBoardView: React.FC<VisionBoardViewProps> = ({
         setBoard(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load collage.');
+      if (loadRequestIdRef.current !== reqId) return;
+      setError(classifyClientError({ err }));
     } finally {
-      setLoading(false);
+      if (loadRequestIdRef.current === reqId) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -227,16 +351,33 @@ export const VisionBoardView: React.FC<VisionBoardViewProps> = ({
     setInitializing(true);
     setError(null);
     try {
+      await auth.authStateReady();
+      if (!auth.currentUser) {
+        setError(classifyClientError({ serverCode: 'AUTH_REQUIRED' }));
+        return;
+      }
       const res = await authFetch(`/api/vision-board/${VISION_BOARD_YEAR}/init`, { method: 'POST' });
-      const data = (await res.json().catch(() => ({}))) as Partial<ApiResponse> & { error?: string };
-      if (!res.ok || !data.board) {
-        throw new Error(data.error || 'Could not create your 2027 Vision Board.');
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      const data = isJson
+        ? ((await res.json().catch(() => null)) as (Partial<ApiResponse> & { error?: string; code?: string }) | null)
+        : null;
+      if (!res.ok || !data?.board) {
+        setError(
+          classifyClientError({
+            status: res.status,
+            serverCode: data?.code,
+            serverError: data?.error || 'Could not create your 2027 Vision Board.',
+            isNonJson: !isJson,
+          }),
+        );
+        return;
       }
       setBoard(data.board);
       setExists(true);
       if (animationsEnabled) triggerOpeningSequence();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not initialize board.');
+      setError(classifyClientError({ err }));
     } finally {
       setInitializing(false);
     }
@@ -435,8 +576,8 @@ export const VisionBoardView: React.FC<VisionBoardViewProps> = ({
     return (
       <div className="w-screen h-[100svh] scrapbook-canvas flex items-center justify-center p-6">
         <div className="max-w-sm w-full rounded-[3px] bg-[#FCF8F2] p-8 scrapbook-paper-shadow text-center space-y-4">
-          <h1 className="font-display text-2xl text-[#3B101B]">Could not load board</h1>
-          <p className="text-xs text-[#6E565D]">{error}</p>
+          <h1 className="font-display text-2xl text-[#3B101B]">{error.title}</h1>
+          <p className="text-xs text-[#6E565D] leading-relaxed">{error.message}</p>
           <div className="flex items-center justify-center gap-2.5">
             <button type="button" onClick={() => void loadBoard()} className="life-btn-primary">
               <RefreshCw className="h-3.5 w-3.5" />

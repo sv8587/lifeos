@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Move, Pencil } from 'lucide-react';
 import type { VisionBoardImageRef } from '../../db/schema';
 
@@ -96,6 +96,12 @@ export const ScrapbookPhotoCard: React.FC<ScrapbookPhotoCardProps> = ({
   onPointerDown,
   onClick,
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedUrl]);
+
   const frameStyle = image.frameStyle || 'polaroid';
   const tapePos = image.tapePosition || 'top';
   const aspect = image.aspect || 'landscape';
@@ -211,16 +217,17 @@ export const ScrapbookPhotoCard: React.FC<ScrapbookPhotoCardProps> = ({
         )}
 
         <div className={`relative w-full overflow-hidden bg-[#E5D7C8] ${ASPECT_CLASS[aspect]} ${imgClip}`}>
-          {resolvedUrl ? (
+          {resolvedUrl && !imgFailed ? (
             <img
               src={resolvedUrl}
               alt={image.caption || 'Vision board photograph'}
               draggable={false}
+              onError={() => setImgFailed(true)}
               className="w-full h-full object-cover scrapbook-photo-grade transition-transform duration-500 ease-out group-hover:scale-[1.04]"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-[#8E4655] text-xs font-handwriting">
-              Add photo
+            <div className="w-full h-full flex items-center justify-center text-[#8E4655] text-xs font-handwriting px-2 text-center">
+              {imgFailed ? 'Photo unavailable' : 'Add photo'}
             </div>
           )}
 

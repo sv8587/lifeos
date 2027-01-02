@@ -22,7 +22,7 @@ import readingRoutes from './src/server/readingRoutes.ts';
 import growthRoutes from './src/server/growthRoutes.ts';
 import lifeCoreExpansionRoutes from './src/server/lifeCoreExpansionRoutes.ts';
 import lifeLifestyleRoutes from './src/server/lifeLifestyleRoutes.ts';
-import visionBoardRoutes from './src/server/visionBoardRoutes.ts';
+import visionBoardRoutes, { ensureVisionBoardSchema } from './src/server/visionBoardRoutes.ts';
 import aiRoutes from './src/server/aiRoutes.ts';
 import { getAllowedOrigins } from './src/server/cryptoHelpers.ts';
 
@@ -170,6 +170,7 @@ async function start() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`LifeOS server listening on http://0.0.0.0:${PORT}`);
+    void ensureVisionBoardSchema();
   });
 }
 
