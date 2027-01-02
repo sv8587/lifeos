@@ -6,7 +6,6 @@ export type NavSection =
   | 'notes'
   | 'reset'
   | 'vision'
-  | 'vision_board'
   | 'bucket_list'
   | 'challenges'
   | 'library'
@@ -71,8 +70,6 @@ export interface UserPreferences {
   activeCategories: string[];
   dashboardLayoutMode?: 'compact' | 'expanded';
   dashboardWidgets: DashboardWidgetConfig[];
-  showVisionBoardOnLogin?: boolean;
-  visionBoardAnimations?: boolean;
 }
 
 export interface Goal {

@@ -84,7 +84,6 @@ import { ResetView } from './views/ResetView';
 import { SettingsView } from './views/SettingsView';
 import { TasksView } from './views/TasksView';
 import { TravelView } from './views/TravelView';
-import { VisionBoardView } from './views/VisionBoardView';
 
 type NavGroup =
   | 'Overview'
@@ -107,7 +106,6 @@ const NAV_ITEMS: Array<{
   { id: 'tasks', label: 'Tasks', group: 'Productivity', icon: CheckSquare },
   { id: 'notes', label: 'Notes', group: 'Productivity', icon: FileText },
   { id: 'reset', label: 'Reset', group: 'Productivity', icon: RotateCcw },
-  { id: 'vision_board', label: '2027 Vision Board', group: 'Vision & Growth', icon: Sparkles },
   { id: 'vision', label: 'Your Year', group: 'Vision & Growth', icon: Sparkles },
   { id: 'bucket_list', label: 'Bucket List', group: 'Vision & Growth', icon: Compass },
   { id: 'challenges', label: 'Challenges', group: 'Vision & Growth', icon: Flame },
@@ -159,8 +157,6 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
-  // In-memory per-launch flag: resets to false on EVERY page load, reload, or new tab — even if already signed in!
-  const [visionDismissedThisLaunch, setVisionDismissedThisLaunch] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() =>
     typeof window !== 'undefined' ? loadCollapsedGroups() : {},
   );
@@ -213,7 +209,6 @@ export default function App() {
       if (user) {
         hydrate();
       } else {
-        setVisionDismissedThisLaunch(false);
         resetWorkspace();
       }
     });
@@ -324,31 +319,6 @@ export default function App() {
     return (
       <>
         <OnboardingFlow />
-        <ToastHost />
-      </>
-    );
-  }
-
-  const shouldShowLaunchVisionBoard =
-    profile &&
-    profile.onboardingCompleted &&
-    preferences?.showVisionBoardOnLogin !== false &&
-    !visionDismissedThisLaunch;
-
-  const dismissVisionBoard = (targetNav?: NavSection) => {
-    setVisionDismissedThisLaunch(true);
-    setActiveNav(targetNav || 'dashboard');
-  };
-
-  if (shouldShowLaunchVisionBoard || activeNav === 'vision_board') {
-    const isInternalVisit = !shouldShowLaunchVisionBoard && activeNav === 'vision_board';
-    return (
-      <>
-        <VisionBoardView
-          onEnterApp={dismissVisionBoard}
-          playOpeningAnimation={!isInternalVisit}
-          isInternalVisit={isInternalVisit}
-        />
         <ToastHost />
       </>
     );

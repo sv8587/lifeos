@@ -7,16 +7,7 @@ export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 
 export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
-export const logOut = () => {
-  try {
-    if (typeof window !== 'undefined') {
-      window.sessionStorage.removeItem('lifeos_vb_seen_uid');
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return signOut(auth);
-};
+export const logOut = () => signOut(auth);
 
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
   await auth.authStateReady();

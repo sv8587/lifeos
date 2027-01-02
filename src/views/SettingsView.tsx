@@ -5,7 +5,6 @@ import {
   Lock,
   Moon,
   Palette,
-  Sparkles,
   Sun,
   Trash2,
   User,
@@ -854,62 +853,6 @@ export const SettingsView: React.FC = () => {
           </div>
         )}
       </section>
-
-      {/* 2027 Vision Board Startup Preference */}
-      <div data-gsap-reveal className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1 max-w-xl">
-          <div className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
-            <Sparkles className="h-4 w-4 text-brand" />
-            2027 Personal Vision Board
-          </div>
-          <p className="text-xs text-stone-500 dark:text-stone-400">
-            Show your full-screen 2027 Vision Board every time you open LifeOS (even when already signed in), and choose whether to play the opening animation.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="inline-flex items-center gap-2 text-xs text-stone-700 dark:text-stone-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={preferences?.showVisionBoardOnLogin !== false}
-              onChange={(e) => {
-                void updatePreferences({ showVisionBoardOnLogin: e.target.checked });
-                pushToast(
-                  e.target.checked
-                    ? 'Vision Board will open on every app launch.'
-                    : 'App will open straight to your Dashboard.',
-                  'info',
-                );
-              }}
-              className="accent-brand"
-            />
-            Show on every open
-          </label>
-          <label className="inline-flex items-center gap-2 text-xs text-stone-700 dark:text-stone-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={preferences?.visionBoardAnimations !== false}
-              onChange={(e) => {
-                void updatePreferences({ visionBoardAnimations: e.target.checked });
-                pushToast(
-                  e.target.checked
-                    ? 'Opening animation enabled.'
-                    : 'Opening animation disabled.',
-                  'info',
-                );
-              }}
-              className="accent-brand"
-            />
-            Opening animation
-          </label>
-          <button
-            type="button"
-            onClick={() => setActiveNav('vision_board')}
-            className="rounded-lg border border-brand/40 bg-brand/5 px-3.5 py-2 text-xs font-medium text-brand hover:bg-brand/10 whitespace-nowrap"
-          >
-            Open Vision Board
-          </button>
-        </div>
-      </div>
 
       {/* Nutrition Profile Shortcut */}
       <div data-gsap-reveal className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
