@@ -33,7 +33,9 @@ import { GROWTH_CATEGORIES, GROWTH_STAGES, MONTH_NAMES } from '../lib/growthCurr
 import type { MonthlyTrackResource, MonthlyWeekPlan } from '../db/schema';
 import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
 import { ModalShell, ProgressBar } from '../components/ui/LifePrimitives';
+import { EditorialTooltip } from '../components/ui/LifeCharts';
 import { AnimatedNumber, useSectionMotion } from '../components/ui/MotionPrimitives';
+import { LIFEOS_BRAND, resolveBrandPrimary } from '../lib/theme';
 import { useAppStore } from '../store/useAppStore';
 
 type GrowthTab = 'month' | 'roadmap' | 'library' | 'analytics';
@@ -625,17 +627,17 @@ export const GrowthView: React.FC = () => {
   const trackCard = (track: MonthlyTrackRow | null, kind: TrackKind) => {
     if (!track) return null;
     const isAcademic = kind === 'academic';
-    const accentBorder = isAcademic ? 'border-l-4 border-l-[#6d52c7]' : 'border-l-4 border-l-[#d97706]';
+    const cardTone = isAcademic ? 'editorial-slate' : 'editorial-champagne';
     const badgeCls = isAcademic
-      ? 'bg-[var(--accent-lavender-soft)] text-brand'
-      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
+      ? 'bg-[var(--accent-sky-soft)] text-[var(--accent-sky)]'
+      : 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]';
 
     const doneActivities = track.weeks.reduce((s, w) => s + w.activities.filter((a) => a.completed).length, 0);
     const totalActivities = track.weeks.reduce((s, w) => s + w.activities.length, 0);
     const doneMilestones = track.weeks.filter((w) => w.milestoneCompleted).length;
 
     return (
-      <div className={`surface-card rounded-xl p-5 flex flex-col justify-between gap-4 ${accentBorder}`}>
+      <div className={`surface-card ${cardTone} rounded-2xl p-5 flex flex-col justify-between gap-4`}>
         <div className="space-y-3">
           <div className="flex items-start justify-between gap-2">
             <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${badgeCls}`}>
@@ -1079,7 +1081,7 @@ export const GrowthView: React.FC = () => {
         </div>
 
         {skillDetail.linkedLanguage && (
-          <div className="surface-card rounded-xl p-4 flex items-center justify-between gap-3 border-l-4 border-l-brand">
+          <div className="surface-card editorial-lavender rounded-2xl p-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 text-xs">
               <Languages className="h-5 w-5 text-brand shrink-0" />
               <div>
@@ -1369,7 +1371,7 @@ export const GrowthView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void loadTrackWorkspace(acad.id)}
-                    className="w-full text-left rounded-lg border border-[var(--border-subtle)] border-l-2 border-l-[#6d52c7] bg-[var(--surface-sunken)] p-2.5 space-y-1.5 hover:border-brand transition-colors"
+                    className="w-full text-left rounded-xl border border-[var(--border-subtle)] bg-[var(--card-slate)] p-2.5 space-y-1.5 hover:border-[var(--editorial-slate)] transition-colors"
                   >
                     <div className="flex justify-between gap-2 text-[10px] text-brand font-medium">
                       <span>Academic</span>
@@ -1470,16 +1472,16 @@ export const GrowthView: React.FC = () => {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', borderRadius: '0.5rem', fontSize: '12px' }} />
+                    <Tooltip content={<EditorialTooltip unit="h" />} />
                     <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    <Bar dataKey="plannedHours" name="Planned (h)" fill="#9ca3af" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="actualHours" name="Actual (h)" fill="#6d52c7" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="plannedHours" name="Planned (h)" fill={LIFEOS_BRAND.champagne} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="actualHours" name="Actual (h)" fill={resolveBrandPrimary(useAppStore.getState().preferences?.primaryColor, useAppStore.getState().preferences?.themeMode === 'dark')} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="surface-card rounded-xl p-5 space-y-3">
+            <div className="surface-card rounded-2xl p-5 space-y-3">
               <h2 className="text-sm font-semibold">Dual-Track Progress Comparison (%)</h2>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -1487,17 +1489,17 @@ export const GrowthView: React.FC = () => {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                     <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', borderRadius: '0.5rem', fontSize: '12px' }} />
+                    <Tooltip content={<EditorialTooltip unit="%" />} />
                     <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    <Bar dataKey="academicPct" name="Academic %" fill="#6d52c7" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="nonAcademicPct" name="Enrichment %" fill="#d97706" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="academicPct" name="Academic %" fill={LIFEOS_BRAND.slateBlue} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="nonAcademicPct" name="Enrichment %" fill={LIFEOS_BRAND.terracotta} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
           </div>
 
-          <div className="surface-card rounded-xl p-5 space-y-3">
+          <div className="surface-card rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">90-Day Learning Consistency Heatmap</h2>
               <span className="text-xs font-mono-num text-[var(--text-muted)]">Streak: {data.kpis.streakDays}d</span>
@@ -1506,11 +1508,11 @@ export const GrowthView: React.FC = () => {
               {heatmapDays.map((d) => {
                 const cls =
                   d.mins >= 90
-                    ? 'bg-[#6d52c7]'
+                    ? 'bg-[var(--brand-primary)]'
                     : d.mins >= 45
-                      ? 'bg-[#6d52c7]/70'
+                      ? 'bg-[var(--brand-primary)]/70'
                       : d.mins > 0
-                        ? 'bg-[#6d52c7]/35'
+                        ? 'bg-[var(--brand-primary)]/35'
                         : 'bg-[var(--surface-sunken)] border border-[var(--border-subtle)]';
                 return (
                   <div

@@ -58,6 +58,8 @@ export const preferencesUpdateSchema = z.object({
       }),
     )
     .optional(),
+  showVisionBoardOnLogin: z.boolean().optional(),
+  visionBoardAnimations: z.boolean().optional(),
 });
 
 export const taskCreateSchema = z.object({

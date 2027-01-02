@@ -234,21 +234,22 @@ export const JournalView: React.FC = () => {
 
   return (
     <div ref={rootRef} className="space-y-6">
-      <div data-gsap-header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="life-title text-[var(--text-primary)]">
+      <div data-gsap-header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[var(--border-subtle)]">
+        <div className="space-y-1 min-w-0">
+          <p className="life-kicker">Health & Self-Care</p>
+          <h1 className="life-title text-2xl sm:text-[2.05rem] leading-tight">
             Journal & Reflections
           </h1>
-          <p className="life-subtitle mt-1.5 flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 text-brand" />
+          <p className="life-subtitle flex items-center gap-1.5">
+            <Lock className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
             Private to your account · AI summaries run only when you ask
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleExport}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 whitespace-nowrap shrink-0"
+            className="life-btn-secondary"
           >
             <Download className="h-3.5 w-3.5" />
             Export Journal
@@ -256,29 +257,29 @@ export const JournalView: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-b border-stone-200 dark:border-stone-800">
+      <div className="inline-flex items-center gap-1 rounded-xl bg-[var(--surface-sunken)] p-1 border border-[var(--border-subtle)]">
         <button
           type="button"
           onClick={() => setTab('entries')}
-          className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
             tab === 'entries'
-              ? 'border-brand text-stone-900 dark:text-stone-50'
-              : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+              ? 'bg-[var(--surface)] text-[var(--heading-color)] border border-[var(--border-subtle)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--heading-color)] border border-transparent'
           }`}
         >
-          <BookOpen className="h-4 w-4" />
+          <BookOpen className="h-3.5 w-3.5" />
           Entries ({entries.length})
         </button>
         <button
           type="button"
           onClick={() => setTab('weekly')}
-          className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
             tab === 'weekly'
-              ? 'border-brand text-stone-900 dark:text-stone-50'
-              : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+              ? 'bg-[var(--surface)] text-[var(--heading-color)] border border-[var(--border-subtle)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--heading-color)] border border-transparent'
           }`}
         >
-          <CalendarDays className="h-4 w-4" />
+          <CalendarDays className="h-3.5 w-3.5" />
           Weekly Reviews ({reviews.length})
         </button>
       </div>

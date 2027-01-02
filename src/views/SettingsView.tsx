@@ -5,6 +5,7 @@ import {
   Lock,
   Moon,
   Palette,
+  Sparkles,
   Sun,
   Trash2,
   User,
@@ -18,19 +19,19 @@ import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
 import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 const PALETTES = [
-  { name: 'Lavender Nocturne', primary: '#6d52c7', secondary: '#3f3f46', accent: '#73b396', bg: '#f5f5f8' },
-  { name: 'Calm Teal', primary: '#0f766e', secondary: '#334155', accent: '#d97706', bg: '#fafaf9' },
-  { name: 'Botanical Forest', primary: '#15803d', secondary: '#3f3f46', accent: '#ca8a04', bg: '#f8faf8' },
-  { name: 'Warm Terracotta', primary: '#b45309', secondary: '#44403c', accent: '#0f766e', bg: '#fbf9f5' },
-  { name: 'Deep Slate', primary: '#1d4ed8', secondary: '#334155', accent: '#d97706', bg: '#f8fafc' },
-  { name: 'Plum Dusk', primary: '#7e22ce', secondary: '#3f3f46', accent: '#db2777', bg: '#faf8fc' },
+  { name: 'Luxury Burgundy', primary: '#651C2B', secondary: '#3B101B', accent: '#C58A56', bg: '#F7F0E8' },
+  { name: 'Rosewood & Cream', primary: '#8E4655', secondary: '#3B101B', accent: '#A5A77C', bg: '#F7F0E8' },
+  { name: 'Champagne Editorial', primary: '#7A4E2D', secondary: '#3B101B', accent: '#C58A56', bg: '#F6EDE0' },
+  { name: 'Botanical Sage', primary: '#555E3A', secondary: '#3B101B', accent: '#8E4655', bg: '#F3F2EA' },
+  { name: 'Slate Academic', primary: '#445C72', secondary: '#3B101B', accent: '#C58A56', bg: '#F1F3F5' },
+  { name: 'Plum Dusk', primary: '#6A476E', secondary: '#3B101B', accent: '#D7A6AD', bg: '#F7F2F8' },
 ];
 
 const FONTS = [
-  { name: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans (Crisp geometric)' },
-  { name: 'DM Sans', label: 'DM Sans (Clean humanist)' },
-  { name: 'Manrope', label: 'Manrope (Structured modern)' },
-  { name: 'Fraunces', label: 'Fraunces (Editorial serif)' },
+  { name: 'DM Sans', label: 'DM Sans (Official editorial body)' },
+  { name: 'Inter', label: 'Inter (Clean modern sans)' },
+  { name: 'Playfair Display', label: 'Playfair Display (Luxury serif)' },
+  { name: 'DM Serif Display', label: 'DM Serif Display (Refined serif)' },
 ];
 
 const NOTIF_CATEGORIES = [
@@ -453,7 +454,7 @@ export const SettingsView: React.FC = () => {
             <span className="text-xs text-stone-600 dark:text-stone-400">Primary</span>
             <input
               type="color"
-              value={preferences?.primaryColor || '#6d52c7'}
+              value={preferences?.primaryColor || '#651C2B'}
               onChange={(e) => updatePreferences({ primaryColor: e.target.value })}
               className="mt-1 h-9 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-transparent p-0.5 cursor-pointer"
             />
@@ -462,7 +463,7 @@ export const SettingsView: React.FC = () => {
             <span className="text-xs text-stone-600 dark:text-stone-400">Secondary</span>
             <input
               type="color"
-              value={preferences?.secondaryColor || '#334155'}
+              value={preferences?.secondaryColor || '#3B101B'}
               onChange={(e) => updatePreferences({ secondaryColor: e.target.value })}
               className="mt-1 h-9 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-transparent p-0.5 cursor-pointer"
             />
@@ -471,7 +472,7 @@ export const SettingsView: React.FC = () => {
             <span className="text-xs text-stone-600 dark:text-stone-400">Accent</span>
             <input
               type="color"
-              value={preferences?.accentColor || '#d97706'}
+              value={preferences?.accentColor || '#C58A56'}
               onChange={(e) => updatePreferences({ accentColor: e.target.value })}
               className="mt-1 h-9 w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-transparent p-0.5 cursor-pointer"
             />
@@ -853,6 +854,62 @@ export const SettingsView: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* 2027 Vision Board Startup Preference */}
+      <div data-gsap-reveal className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1 max-w-xl">
+          <div className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-stone-100">
+            <Sparkles className="h-4 w-4 text-brand" />
+            2027 Personal Vision Board
+          </div>
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            Show your full-screen 2027 Vision Board every time you open LifeOS (even when already signed in), and choose whether to play the opening animation.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="inline-flex items-center gap-2 text-xs text-stone-700 dark:text-stone-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={preferences?.showVisionBoardOnLogin !== false}
+              onChange={(e) => {
+                void updatePreferences({ showVisionBoardOnLogin: e.target.checked });
+                pushToast(
+                  e.target.checked
+                    ? 'Vision Board will open on every app launch.'
+                    : 'App will open straight to your Dashboard.',
+                  'info',
+                );
+              }}
+              className="accent-brand"
+            />
+            Show on every open
+          </label>
+          <label className="inline-flex items-center gap-2 text-xs text-stone-700 dark:text-stone-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={preferences?.visionBoardAnimations !== false}
+              onChange={(e) => {
+                void updatePreferences({ visionBoardAnimations: e.target.checked });
+                pushToast(
+                  e.target.checked
+                    ? 'Opening animation enabled.'
+                    : 'Opening animation disabled.',
+                  'info',
+                );
+              }}
+              className="accent-brand"
+            />
+            Opening animation
+          </label>
+          <button
+            type="button"
+            onClick={() => setActiveNav('vision_board')}
+            className="rounded-lg border border-brand/40 bg-brand/5 px-3.5 py-2 text-xs font-medium text-brand hover:bg-brand/10 whitespace-nowrap"
+          >
+            Open Vision Board
+          </button>
+        </div>
+      </div>
 
       {/* Nutrition Profile Shortcut */}
       <div data-gsap-reveal className="surface-card rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">

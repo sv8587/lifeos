@@ -39,7 +39,7 @@ export const CalendarView: React.FC = () => {
     endTime: '19:00',
     eventType: 'flexible',
     category: 'Study',
-    color: '#6d52c7',
+    color: '#651C2B',
   });
 
   // Timetable Import Workflow
@@ -87,7 +87,7 @@ export const CalendarView: React.FC = () => {
         category: draft.category || 'Study',
         eventType: draft.eventType || 'flexible',
         location: draft.location || '',
-        color: draft.color || '#6d52c7',
+        color: draft.color || '#651C2B',
         isRecurring: Boolean(draft.isRecurring),
         isHoliday: Boolean(draft.isHoliday),
       });
@@ -183,7 +183,7 @@ export const CalendarView: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setDraft({ date: cursorIso, startTime: '18:00', endTime: '19:00', eventType: 'flexible', category: 'Study', color: '#6d52c7' });
+              setDraft({ date: cursorIso, startTime: '18:00', endTime: '19:00', eventType: 'flexible', category: 'Study', color: '#651C2B' });
               setModalOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-medium text-white whitespace-nowrap"

@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Plus, Save, Trash2 } from 'lucide-react';
+import visionBannerImg from '../assets/images/vision_editorial_banner_1798877239315.jpg';
 import { authFetch } from '../lib/firebase';
 import { getTodayIsoIst } from '../lib/dateTimeFormat';
 import { buildDefaultVisionPillars } from '../lib/lifeExpansionHelpers';
 import { useAppStore } from '../store/useAppStore';
-import { PageHeader, ProgressBar, SectionHeader, StatDatum } from '../components/ui/LifePrimitives';
+import { EmptyState, MetricCard, ProgressBar, ProgressRing, SectionHeader } from '../components/ui/LifePrimitives';
+import { ChartCard, EditorialRadarChart } from '../components/ui/LifeCharts';
 import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface VisionPillar {
@@ -128,63 +130,134 @@ export const AnnualVisionView: React.FC = () => {
     ? Math.round(pillars.reduce((acc, p) => acc + (p.progressPercent || 0), 0) / pillars.length)
     : 0;
   const doneMilestones = milestones.filter((m) => m.done).length;
+  const milestonePct = milestones.length ? Math.round((doneMilestones / milestones.length) * 100) : 0;
+
+  const radarData = useMemo(
+    () =>
+      pillars.map((p) => ({
+        subject: p.area.split(/[&\s]/)[0],
+        value: p.progressPercent || 0,
+      })),
+    [pillars],
+  );
 
   return (
     <div ref={containerRef} className="space-y-6">
-      <PageHeader
-        eyebrow="Vision & Growth"
-        title="Your Year"
-        subtitle="Set your word of the year, seven life pillars, quarterly focus, and milestones linked to your existing goals."
-        actions={
-          <div className="flex items-center gap-2">
-            <select value={year} onChange={(e) => setYear(Number(e.target.value))} className="life-input !py-1.5 !text-xs w-24 font-mono-num">
+      {/* Editorial Hero Banner */}
+      <section className="relative overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface)] min-h-[210px] flex flex-col justify-end">
+        <img
+          src={visionBannerImg}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-90 dark:opacity-55"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#2a0c14]/90 via-[#3b101b]/55 to-[#3b101b]/20" />
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4 p-6 sm:p-8 text-[#fbf6f0]">
+          <div className="space-y-1.5 max-w-2xl">
+            <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#e4cdaf]">
+              Vision & Growth · {year}
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-medium tracking-tight leading-tight">
+              {wordOfYear ? `Your Year of ${wordOfYear}` : `Your Year — ${year}`}
+            </h1>
+            <p className="text-sm text-[#f3e6da]/85 leading-relaxed">
+              {theme || 'Shape your word of the year, seven life pillars, quarterly focus, and milestones linked to your real goals.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <select
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+              aria-label="Select year"
+              className="rounded-xl border border-white/25 bg-black/25 backdrop-blur-md px-3 py-2 text-xs font-mono-num font-medium text-white outline-none cursor-pointer"
+            >
               {[currentYear - 1, currentYear, currentYear + 1, currentYear + 2].map((y) => (
-                <option key={y} value={y}>{y}</option>
+                <option key={y} value={y} className="text-stone-900">{y}</option>
               ))}
             </select>
-            <button type="button" onClick={() => void handleSave()} disabled={saving || loading} className="life-btn-primary">
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={saving || loading}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#e4cdaf] px-4 py-2 text-xs font-semibold text-[#3b101b] hover:bg-[#f0dec6] transition-colors whitespace-nowrap disabled:opacity-50"
+            >
               <Save className="h-3.5 w-3.5" />
-              Save vision
+              {saving ? 'Saving...' : 'Save vision'}
             </button>
           </div>
-        }
-      />
+        </div>
+      </section>
 
-      <div className="surface-card rounded-xl p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatDatum label="Word of the year" value={wordOfYear || '—'} tone="lavender" />
-        <StatDatum label="Pillar average" value={`${avgProgress}%`} detail={`${pillars.length} life pillars`} tone="sage" />
-        <StatDatum label="Milestones" value={`${doneMilestones}/${milestones.length}`} detail="Across Q1–Q4" />
-        <StatDatum label="Linked goals" value={pillars.filter((p) => p.linkedGoalId).length} detail={`${goalRefs.length} total goals`} />
+      {/* Editorial KPI Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <MetricCard tone="lavender" label="Word of the year" value={wordOfYear || '—'} detail={`${year} intention`} />
+        <MetricCard
+          tone="sage"
+          label="Pillar average"
+          value={`${avgProgress}%`}
+          detail={`${pillars.length} life pillars`}
+          visual={<ProgressRing percent={avgProgress} tone="sage" label={`${avgProgress}%`} />}
+        />
+        <MetricCard
+          tone="champagne"
+          label="Milestones"
+          value={`${doneMilestones}/${milestones.length}`}
+          detail="Across Q1–Q4"
+          visual={<ProgressRing percent={milestonePct} tone="amber" label={`${milestonePct}%`} />}
+        />
+        <MetricCard
+          tone="slate"
+          label="Linked goals"
+          value={pillars.filter((p) => p.linkedGoalId).length}
+          detail={`${goalRefs.length} total goals`}
+        />
       </div>
 
-      <div className="surface-card rounded-xl p-5 space-y-4">
-        <SectionHeader title={`${year} Compass`} />
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <label className="space-y-1 text-xs">
-            <span className="text-[var(--text-muted)]">Word of the year</span>
-            <input type="text" value={wordOfYear} onChange={(e) => setWordOfYear(e.target.value)} placeholder="e.g., Consistency" className="life-input" />
-          </label>
-          <label className="space-y-1 text-xs sm:col-span-2">
-            <span className="text-[var(--text-muted)]">Annual theme</span>
-            <input type="text" value={theme} onChange={(e) => setTheme(e.target.value)} placeholder="One calm sentence capturing what matters most this year" className="life-input" />
+      {/* Compass + Radar */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <div className="xl:col-span-7 surface-card rounded-2xl p-5 sm:p-6 space-y-4">
+          <SectionHeader title={`${year} Compass`} />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <label className="space-y-1 text-xs">
+              <span className="text-[var(--text-muted)]">Word of the year</span>
+              <input type="text" value={wordOfYear} onChange={(e) => setWordOfYear(e.target.value)} placeholder="e.g., Consistency" className="life-input" />
+            </label>
+            <label className="space-y-1 text-xs sm:col-span-2">
+              <span className="text-[var(--text-muted)]">Annual theme</span>
+              <input type="text" value={theme} onChange={(e) => setTheme(e.target.value)} placeholder="One calm sentence capturing what matters most this year" className="life-input" />
+            </label>
+          </div>
+          <label className="block space-y-1 text-xs">
+            <span className="text-[var(--text-muted)]">Vision statement</span>
+            <textarea rows={4} value={visionStatement} onChange={(e) => setVisionStatement(e.target.value)} placeholder="By December, how do you want life to feel across studies, work, health, and relationships?" className="life-input w-full" />
           </label>
         </div>
-        <label className="block space-y-1 text-xs">
-          <span className="text-[var(--text-muted)]">Vision statement</span>
-          <textarea rows={3} value={visionStatement} onChange={(e) => setVisionStatement(e.target.value)} placeholder="By December, how do you want life to feel across studies, work, health, and relationships?" className="life-input w-full" />
-        </label>
+
+        <ChartCard
+          className="xl:col-span-5"
+          eyebrow="Balance"
+          title="Seven-pillar radar"
+          subtitle="Live reflection of your pillar sliders and linked goals"
+          empty={radarData.every((d) => d.value === 0)}
+          emptyTitle="Move a pillar slider to shape your year"
+          emptyDescription="As you update progress or link goals below, your annual balance map comes alive."
+          heightClass="h-60"
+        >
+          <EditorialRadarChart data={radarData} primaryLabel={`${year} progress`} heightClass="h-60" />
+        </ChartCard>
       </div>
 
+      {/* Seven Pillars */}
       <div className="space-y-3">
         <SectionHeader title="Seven Life Pillars" meta={`${avgProgress}% average`} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {pillars.map((p, idx) => {
             const linkedGoal = goalRefs.find((g) => g.id === p.linkedGoalId);
             return (
-              <div key={p.id} className="surface-card rounded-xl p-4 space-y-3">
+              <div key={p.id} className="surface-card rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">{p.area}</span>
-                  <span className="text-xs font-mono-num text-[var(--text-muted)]">{p.progressPercent}%</span>
+                  <span className="font-display text-base font-medium text-[var(--heading-color)]">{p.area}</span>
+                  <span className="text-xs font-mono-num font-semibold text-[var(--brand-primary)]">{p.progressPercent}%</span>
                 </div>
                 <ProgressBar percent={p.progressPercent} tone={p.progressPercent >= 70 ? 'sage' : 'lavender'} />
                 <div className="space-y-2">
@@ -253,13 +326,14 @@ export const AnnualVisionView: React.FC = () => {
         </div>
       </div>
 
+      {/* Quarterly Focus & Milestones */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="surface-card rounded-xl p-5 space-y-3">
+        <div className="surface-card rounded-2xl p-5 space-y-3">
           <SectionHeader title="Quarterly Focus" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {(['q1', 'q2', 'q3', 'q4'] as const).map((q) => (
               <label key={q} className="space-y-1 text-xs">
-                <span className="text-[var(--text-muted)] uppercase font-mono-num">{q}</span>
+                <span className="text-[var(--text-muted)] uppercase font-mono-num font-semibold">{q}</span>
                 <textarea
                   rows={3}
                   value={quarterlyFocus[q]}
@@ -272,7 +346,7 @@ export const AnnualVisionView: React.FC = () => {
           </div>
         </div>
 
-        <div className="surface-card rounded-xl p-5 space-y-3">
+        <div className="surface-card rounded-2xl p-5 space-y-3">
           <SectionHeader title="Yearly Milestones" meta={`${doneMilestones}/${milestones.length}`} />
           <div className="flex items-center gap-2">
             <select
@@ -293,16 +367,16 @@ export const AnnualVisionView: React.FC = () => {
               placeholder="Add milestone..."
               className="life-input flex-1 !py-1.5 !text-xs"
             />
-            <button type="button" onClick={addMilestone} className="life-btn-secondary !py-1.5">
+            <button type="button" onClick={addMilestone} className="life-btn-secondary !py-1.5" aria-label="Add milestone">
               <Plus className="h-3.5 w-3.5" />
             </button>
           </div>
           <div className="space-y-1.5 max-h-64 overflow-y-auto">
             {milestones.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)] py-6 text-center">No milestones added yet.</p>
+              <EmptyState title="No milestones added yet" description="Break your year into clear Q1–Q4 wins." />
             ) : (
               milestones.map((m) => (
-                <div key={m.id} className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-hover)]">
+                <div key={m.id} className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[var(--surface-hover)]">
                   <button
                     type="button"
                     onClick={() => setMilestones((prev) => prev.map((x) => (x.id === m.id ? { ...x, done: !x.done } : x)))}
@@ -315,6 +389,7 @@ export const AnnualVisionView: React.FC = () => {
                     type="button"
                     onClick={() => setMilestones((prev) => prev.filter((x) => x.id !== m.id))}
                     className="text-[var(--text-muted)] hover:text-[var(--accent-rose)]"
+                    aria-label="Delete milestone"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

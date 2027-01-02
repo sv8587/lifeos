@@ -5,9 +5,11 @@ import { NutritionDashboard } from '../components/nutrition/NutritionDashboard';
 import { CycleTracker } from '../components/cycle/CycleTracker';
 import { PrivacyLockCard } from '../components/PrivacyLockGate';
 import { authFetch } from '../lib/firebase';
+import { resolveBrandPrimary } from '../lib/theme';
 import { useAppStore } from '../store/useAppStore';
 import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
+import { EditorialTooltip } from '../components/ui/LifeCharts';
 import { useSectionMotion } from '../components/ui/MotionPrimitives';
 
 interface WeightRow {
@@ -366,25 +368,11 @@ export const HealthView: React.FC = () => {
                 <LineChart data={weightChart}>
                   <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} width={36} />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: 8,
-                      fontSize: 12,
-                      backgroundColor: 'var(--surface-elevated)',
-                      border: '1px solid var(--border-strong)',
-                      color: 'var(--text-primary)',
-                    }}
-                  />
+                  <Tooltip content={<EditorialTooltip unit=" kg" />} />
                   <Line
                     type="monotone"
                     dataKey="kg"
-                    stroke={
-                      preferences?.primaryColor && preferences.primaryColor.toLowerCase() !== '#0f766e'
-                        ? preferences.primaryColor
-                        : preferences?.themeMode === 'light'
-                          ? '#6d52c7'
-                          : '#a78bfa'
-                    }
+                    stroke={resolveBrandPrimary(preferences?.primaryColor, preferences?.themeMode === 'dark')}
                     strokeWidth={2}
                     dot={{ r: 3 }}
                   />
@@ -448,8 +436,8 @@ export const HealthView: React.FC = () => {
                 <LineChart data={sleepChart}>
                   <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#78716c' }} axisLine={false} tickLine={false} />
                   <YAxis domain={[3, 10]} tick={{ fontSize: 10, fill: '#78716c' }} axisLine={false} tickLine={false} width={28} />
-                  <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                  <Line type="monotone" dataKey="hours" stroke="#d97706" strokeWidth={2} dot={{ r: 3 }} />
+                  <Tooltip content={<EditorialTooltip unit=" h" />} />
+                  <Line type="monotone" dataKey="hours" name="Sleep" stroke="var(--accent-sage)" strokeWidth={2} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

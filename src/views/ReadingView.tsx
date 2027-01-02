@@ -25,7 +25,9 @@ import { formatDate, getTodayIsoIst } from '../lib/dateTimeFormat';
 import { BOOK_GENRES, BOOK_STATUS_META } from '../lib/readingHelpers';
 import { DateInput, TimeInput } from '../components/ui/DateTimeInputs';
 import { ModalShell, ProgressBar } from '../components/ui/LifePrimitives';
+import { EditorialTooltip } from '../components/ui/LifeCharts';
 import { AnimatedNumber, useSectionMotion } from '../components/ui/MotionPrimitives';
+import { resolveBrandPrimary } from '../lib/theme';
 import { useAppStore } from '../store/useAppStore';
 
 type ReadingTab = 'overview' | 'bookshelf' | 'sessions' | 'goals';
@@ -712,15 +714,13 @@ export const ReadingView: React.FC = () => {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'var(--surface)',
-                        borderColor: 'var(--border-strong)',
-                        borderRadius: '0.5rem',
-                        fontSize: '12px',
-                      }}
+                    <Tooltip content={<EditorialTooltip unit=" pages" />} />
+                    <Bar
+                      dataKey="pages"
+                      name="Pages read"
+                      fill={resolveBrandPrimary(useAppStore.getState().preferences?.primaryColor, useAppStore.getState().preferences?.themeMode === 'dark')}
+                      radius={[6, 6, 0, 0]}
                     />
-                    <Bar dataKey="pages" name="Pages read" fill="#6d52c7" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

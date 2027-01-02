@@ -151,14 +151,34 @@ function applyThemeToDom(pref: UserPreferences | null) {
   } else {
     root.classList.remove('dark');
   }
-  const savedPrimary = pref.primaryColor?.trim();
-  const isLegacyDefault = !savedPrimary || savedPrimary.toLowerCase() === '#0f766e';
-  const resolvedPrimary = isLegacyDefault ? (isDark ? '#a78bfa' : '#6d52c7') : savedPrimary;
+  const savedPrimary = pref.primaryColor?.trim().toLowerCase();
+  const isLegacyDefault =
+    !savedPrimary ||
+    savedPrimary === '#0f766e' ||
+    savedPrimary === '#6d52c7' ||
+    savedPrimary === '#a78bfa';
+  const resolvedPrimary = isLegacyDefault
+    ? (isDark ? '#D7A6AD' : '#651C2B')
+    : pref.primaryColor!.trim();
   root.style.setProperty('--brand-primary', resolvedPrimary);
-  root.style.setProperty('--brand-secondary', pref.secondaryColor || '#2e2e3d');
-  root.style.setProperty('--brand-accent', pref.accentColor || (isDark ? '#d4a359' : '#b37d35'));
-  root.style.setProperty('--app-bg', isDark ? '#0c0c10' : (pref.backgroundColor && pref.backgroundColor !== '#fafaf9' ? pref.backgroundColor : '#f5f5f8'));
-  root.style.setProperty('--app-font', `'${pref.fontFamily && pref.fontFamily !== 'Plus Jakarta Sans' ? pref.fontFamily : 'Manrope'}', 'Plus Jakarta Sans', system-ui, sans-serif`);
+  root.style.setProperty('--brand-secondary', pref.secondaryColor && pref.secondaryColor !== '#2e2e3d' ? pref.secondaryColor : (isDark ? '#E4CDAF' : '#3B101B'));
+  root.style.setProperty('--brand-accent', pref.accentColor || '#C58A56');
+
+  const savedBg = pref.backgroundColor?.trim().toLowerCase();
+  const isLegacyBg = !savedBg || savedBg === '#fafaf9' || savedBg === '#f5f5f8' || savedBg === '#fbf9f5' || savedBg === '#f8fafc';
+  root.style.setProperty(
+    '--app-bg',
+    isDark ? '#16080C' : isLegacyBg ? '#F7F0E8' : pref.backgroundColor!.trim(),
+  );
+
+  const savedFont = pref.fontFamily?.trim();
+  const useDefaultFont = !savedFont || savedFont === 'Plus Jakarta Sans' || savedFont === 'Manrope';
+  root.style.setProperty(
+    '--app-font',
+    useDefaultFont
+      ? `'DM Sans', 'Inter', system-ui, -apple-system, sans-serif`
+      : `'${savedFont}', 'DM Sans', 'Inter', system-ui, sans-serif`,
+  );
   root.setAttribute('data-card-style', pref.cardStyle || 'bordered');
 }
 

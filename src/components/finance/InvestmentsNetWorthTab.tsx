@@ -16,6 +16,7 @@ import { formatDate, getTodayIsoIst } from '../../lib/dateTimeFormat';
 import { INVESTMENT_ASSET_TYPES, LIABILITY_TYPES, formatMoney } from '../../lib/financeHelpers';
 import { DateInput } from '../ui/DateTimeInputs';
 import { ConfirmDialog, EmptyState, ModalShell } from '../ui/LifePrimitives';
+import { EditorialTooltip } from '../ui/LifeCharts';
 import type { FinanceOverviewPayload, InvestmentRow, LiabilityRow } from './FinanceTypes';
 
 interface Props {
@@ -239,10 +240,7 @@ export const InvestmentsNetWorthTab: React.FC<Props> = ({ data, currency, onRefr
                     <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="label" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={56} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', borderRadius: '8px', fontSize: '12px' }}
-                      formatter={(v: unknown) => formatMoney(Number(v), currency)}
-                    />
+                    <Tooltip content={<EditorialTooltip valueFormatter={(v) => formatMoney(Number(v), currency)} />} />
                     <Bar dataKey="value" name="Current Value" fill="var(--brand-primary)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -261,10 +259,7 @@ export const InvestmentsNetWorthTab: React.FC<Props> = ({ data, currency, onRefr
                     <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="label" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={56} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', borderRadius: '8px', fontSize: '12px' }}
-                      formatter={(v: unknown) => formatMoney(Number(v), currency)}
-                    />
+                    <Tooltip content={<EditorialTooltip valueFormatter={(v) => formatMoney(Number(v), currency)} />} />
                     <Area type="monotone" dataKey="nw" name="Net Worth" stroke="var(--accent-sage)" fill="var(--accent-sage)" fillOpacity={0.14} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>

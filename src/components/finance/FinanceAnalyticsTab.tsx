@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import { COLLEGE_ACADEMIC_YEARS, formatMoney } from '../../lib/financeHelpers';
+import { EditorialTooltip } from '../ui/LifeCharts';
 import type { FinanceOverviewPayload } from './FinanceTypes';
 
 interface Props {
@@ -108,10 +109,7 @@ export const FinanceAnalyticsTab: React.FC<Props> = ({ data, currency }) => {
                     <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="label" tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={52} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', borderRadius: '8px', fontSize: '12px' }}
-                      formatter={(v: unknown) => formatMoney(Number(v), currency)}
-                    />
+                    <Tooltip content={<EditorialTooltip valueFormatter={(v) => formatMoney(Number(v), currency)} />} />
                     <Bar dataKey="expense" name="Spent" fill="var(--brand-primary)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>

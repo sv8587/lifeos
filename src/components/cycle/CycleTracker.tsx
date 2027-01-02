@@ -32,6 +32,7 @@ import {
 } from 'recharts';
 import { authFetch } from '../../lib/firebase';
 import { useAppStore } from '../../store/useAppStore';
+import { EditorialTooltip } from '../ui/LifeCharts';
 import {
   CYCLE_DISCLAIMER,
   getIrregularityLabel,
@@ -676,8 +677,8 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
 
   const normalVsIrregularData = useMemo(
     () => [
-      { category: 'Normal', count: insights?.normalCyclesCount ?? 0, fill: '#10b981' },
-      { category: 'Irregular (reported)', count: insights?.irregularCyclesCount ?? 0, fill: '#f43f5e' },
+      { category: 'Normal', count: insights?.normalCyclesCount ?? 0, fill: '#767E4D' },
+      { category: 'Irregular (reported)', count: insights?.irregularCyclesCount ?? 0, fill: '#8E4655' },
     ],
     [insights],
   );
@@ -1309,21 +1310,15 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
                       <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} />
                       <YAxis domain={['auto', 'auto']} tick={{ fontSize: 10, fill: '#78716c' }} width={30} />
                       <Tooltip
-                        contentStyle={{ borderRadius: 8, fontSize: 12 }}
-                        formatter={(value: unknown, _name: unknown, props: { payload?: { changeDays?: number | null; isIrregular?: boolean } }) => {
-                          const delta = props.payload?.changeDays;
-                          const deltaStr = delta !== null && delta !== undefined ? ` (${delta >= 0 ? '+' : ''}${delta}d)` : '';
-                          const irregStr = props.payload?.isIrregular ? ' · marked irregular' : '';
-                          return [`${String(value)} days${deltaStr}${irregStr}`, 'Cycle length'];
-                        }}
+                        content={<EditorialTooltip unit=" d" />}
                       />
                       <Line
                         type="monotone"
                         dataKey="cycleLengthDays"
-                        name="Cycle length (days)"
-                        stroke="#8b5cf6"
-                        strokeWidth={2}
-                        dot={{ r: 4 }}
+                        name="Cycle length"
+                        stroke="var(--brand-primary)"
+                        strokeWidth={2.2}
+                        dot={{ r: 3.5 }}
                       />
                     </LineChart>
                   </ResponsiveContainer>
@@ -1345,13 +1340,10 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
                       <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.2} />
                       <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#78716c' }} width={28} />
-                      <Tooltip
-                        contentStyle={{ borderRadius: 8, fontSize: 12 }}
-                        formatter={(value: unknown) => [`${String(value)} day(s)`, 'Duration']}
-                      />
-                      <Bar dataKey="durationDays" radius={[6, 6, 0, 0]}>
+                      <Tooltip content={<EditorialTooltip unit=" d" />} />
+                      <Bar dataKey="durationDays" name="Duration" radius={[6, 6, 0, 0]}>
                         {insights.durationTrend.map((entry, idx) => (
-                          <Cell key={idx} fill={entry.isIrregular ? '#f43f5e' : '#fb7185'} />
+                          <Cell key={idx} fill={entry.isIrregular ? '#8E4655' : '#D7A6AD'} />
                         ))}
                       </Bar>
                     </BarChart>
@@ -1374,7 +1366,7 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
                       <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.2} />
                       <XAxis dataKey="category" tick={{ fontSize: 11, fill: '#78716c' }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#78716c' }} width={28} />
-                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                      <Tooltip content={<EditorialTooltip />} />
                       <Bar dataKey="count" name="Cycles" radius={[6, 6, 0, 0]}>
                         {normalVsIrregularData.map((entry, idx) => (
                           <Cell key={idx} fill={entry.fill} />
@@ -1400,10 +1392,10 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
                       <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.2} />
                       <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#78716c' }} width={28} />
-                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                      <Tooltip content={<EditorialTooltip />} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Bar dataKey="normalCount" stackId="a" name="Normal" fill="#10b981" radius={[0, 0, 0, 0]} />
-                      <Bar dataKey="irregularCount" stackId="a" name="Irregular" fill="#f43f5e" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="normalCount" stackId="a" name="Normal" fill="var(--accent-sage)" radius={[0, 0, 0, 0]} />
+                      <Bar dataKey="irregularCount" stackId="a" name="Irregular" fill="#8E4655" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -1422,8 +1414,8 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
                     <BarChart data={insights.symptomFrequency.slice(0, 8)} layout="vertical">
                       <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#78716c' }} />
                       <YAxis type="category" dataKey="symptom" width={110} tick={{ fontSize: 11, fill: '#78716c' }} />
-                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                      <Bar dataKey="count" fill="#8b5cf6" radius={[0, 6, 6, 0]} />
+                      <Tooltip content={<EditorialTooltip />} />
+                      <Bar dataKey="count" name="Days" fill="#8E4655" radius={[0, 6, 6, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -1445,9 +1437,9 @@ export const CycleTracker: React.FC<{ onDataChanged?: () => void }> = ({ onDataC
                     <LineChart data={trends.dailyTrends.map((d) => ({ ...d, label: formatDate(d.date) }))}>
                       <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} />
                       <YAxis tick={{ fontSize: 10, fill: '#78716c' }} width={28} />
-                      <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                      <Line type="monotone" dataKey="energyLevel" name="Energy (1-5)" stroke="#8b5cf6" strokeWidth={2} connectNulls />
-                      <Line type="monotone" dataKey="sleepHours" name="Sleep (hrs)" stroke="#d97706" strokeWidth={2} connectNulls />
+                      <Tooltip content={<EditorialTooltip />} />
+                      <Line type="monotone" dataKey="energyLevel" name="Energy (1-5)" stroke="var(--brand-primary)" strokeWidth={2} connectNulls />
+                      <Line type="monotone" dataKey="sleepHours" name="Sleep (hrs)" stroke="var(--accent-sage)" strokeWidth={2} connectNulls />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>

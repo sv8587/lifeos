@@ -14,6 +14,7 @@ import {
 import { AlertCircle, ArrowRight, CheckCircle2, Info, Plus, Upload } from 'lucide-react';
 import { formatMoney } from '../../lib/financeHelpers';
 import { ProgressBar } from '../ui/LifePrimitives';
+import { EditorialTooltip } from '../ui/LifeCharts';
 import type { FinanceOverviewPayload, FinanceTabId } from './FinanceTypes';
 
 const CHART_COLORS = [
@@ -194,15 +195,7 @@ export const FinanceOverviewTab: React.FC<Props> = ({
                 <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="label" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={52} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: 'var(--surface)',
-                    borderColor: 'var(--border-strong)',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                  }}
-                  formatter={(value: unknown) => formatMoney(Number(value), currency)}
-                />
+                <Tooltip content={<EditorialTooltip valueFormatter={(v) => formatMoney(Number(v), currency)} />} />
                 <Area
                   type="monotone"
                   dataKey="expense"
@@ -255,15 +248,7 @@ export const FinanceOverviewTab: React.FC<Props> = ({
                     axisLine={false}
                     tickLine={false}
                   />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'var(--surface)',
-                      borderColor: 'var(--border-strong)',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                    }}
-                    formatter={(value: unknown) => formatMoney(Number(value), currency)}
-                  />
+                  <Tooltip content={<EditorialTooltip valueFormatter={(v) => formatMoney(Number(v), currency)} />} />
                   <Bar dataKey="total" name="Spent" radius={[0, 4, 4, 0]}>
                     {summary.categoryBreakdown.slice(0, 7).map((_, idx) => (
                       <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />

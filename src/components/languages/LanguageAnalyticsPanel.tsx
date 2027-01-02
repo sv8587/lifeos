@@ -15,6 +15,9 @@ import { AlertCircle, CheckCircle2, RefreshCw, Target } from 'lucide-react';
 import { authFetch } from '../../lib/firebase';
 import type { SupportedLanguage } from '../../lib/languageCurriculum';
 import { formatDate } from '../../lib/dateTimeFormat';
+import { resolveBrandPrimary } from '../../lib/theme';
+import { useAppStore } from '../../store/useAppStore';
+import { EditorialTooltip } from '../ui/LifeCharts';
 
 type RangeKey = '7d' | '30d' | '90d' | '365d';
 
@@ -57,6 +60,8 @@ const RANGES: Array<{ id: RangeKey; label: string }> = [
 export const LanguageAnalyticsPanel: React.FC<{ onOpenLanguage: (lang: SupportedLanguage) => void }> = ({
   onOpenLanguage,
 }) => {
+  const preferences = useAppStore((s) => s.preferences);
+  const chartPrimary = resolveBrandPrimary(preferences?.primaryColor, preferences?.themeMode === 'dark');
   const [range, setRange] = useState<RangeKey>('30d');
   const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -127,16 +132,8 @@ export const LanguageAnalyticsPanel: React.FC<{ onOpenLanguage: (lang: Supported
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(120,113,108,0.18)" />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} stroke="var(--border-subtle)" />
                     <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} stroke="var(--border-subtle)" allowDecimals={false} />
-                    <Tooltip
-                      contentStyle={{
-                        fontSize: 12,
-                        borderRadius: 8,
-                        backgroundColor: 'var(--surface-elevated)',
-                        border: '1px solid var(--border-strong)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                    <Area type="monotone" dataKey="minutes" stroke="#a78bfa" fill="#a78bfa" fillOpacity={0.14} strokeWidth={2} />
+                    <Tooltip content={<EditorialTooltip unit=" min" />} />
+                    <Area type="monotone" dataKey="minutes" stroke={chartPrimary} fill={chartPrimary} fillOpacity={0.14} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -150,7 +147,7 @@ export const LanguageAnalyticsPanel: React.FC<{ onOpenLanguage: (lang: Supported
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(120,113,108,0.18)" />
                     <XAxis dataKey="language" tick={{ fontSize: 11 }} stroke="#a8a29e" />
                     <YAxis tick={{ fontSize: 11 }} stroke="#a8a29e" allowDecimals={false} />
-                    <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e7e5e4' }} />
+                    <Tooltip content={<EditorialTooltip unit=" min" />} />
                     <Bar dataKey="minutes" radius={[6, 6, 0, 0]}>
                       {data.byLanguage.map((entry) => (
                         <Cell key={entry.language} fill={entry.color} />

@@ -6,6 +6,7 @@ import { formatDate } from '../../lib/dateTimeFormat';
 import { COLLEGE_ACADEMIC_YEARS, COLLEGE_EXPENSE_CATEGORIES, formatMoney } from '../../lib/financeHelpers';
 import { DateInput } from '../ui/DateTimeInputs';
 import { ConfirmDialog, ModalShell } from '../ui/LifePrimitives';
+import { EditorialTooltip } from '../ui/LifeCharts';
 import type { CollegeExpenseRow, FinanceOverviewPayload } from './FinanceTypes';
 
 interface Props {
@@ -179,15 +180,7 @@ export const CollegeExpensesTab: React.FC<Props> = ({ data, currency, onRefresh,
                 <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="year" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={62} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: 'var(--surface)',
-                    borderColor: 'var(--border-strong)',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                  }}
-                  formatter={(v: unknown) => formatMoney(Number(v), currency)}
-                />
+                <Tooltip content={<EditorialTooltip valueFormatter={(v) => formatMoney(Number(v), currency)} />} />
                 <Bar dataKey="collegeExcludingTravel" name="College (excl. flights)" fill="var(--brand-primary)" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="travel" name="Hometown Flights" fill="var(--accent-sage)" radius={[4, 4, 0, 0]} />
               </BarChart>

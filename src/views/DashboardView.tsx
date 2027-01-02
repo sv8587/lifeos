@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   BookOpen,
   CalendarPlus,
   Check,
+  Clock,
   Droplets,
   Eye,
   EyeOff,
@@ -19,28 +21,36 @@ import {
   Sparkles,
   Timer,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import heroStillLifeImg from '../assets/images/hero_editorial_stilllife_1798877236916.jpg';
 import { PrivacyLockCard } from '../components/PrivacyLockGate';
 import { TodayRoutineWidget } from '../components/routines/TodayRoutineWidget';
-import { authFetch } from '../lib/firebase';
-import { formatDate, formatWeekdayDate, formatWeekdayShort, getTodayIsoIst } from '../lib/dateTimeFormat';
-import { useAppStore } from '../store/useAppStore';
+import {
+  ChartCard,
+  ChartEmptyState,
+  EditorialAreaChart,
+  EditorialDonutChart,
+  EditorialHeatmap,
+  EditorialLineChart,
+  EditorialMiniCalendar,
+  EditorialRadarChart,
+  EditorialStackedBarChart,
+  EditorialTimeline,
+  SparklineMini,
+  useEditorialChartTheme,
+} from '../components/ui/LifeCharts';
+import { MetricCard, ProgressBar, ProgressRing } from '../components/ui/LifePrimitives';
 import {
   AnimatedNumber,
   useModalMotion,
   usePopoverMotion,
   useSectionMotion,
 } from '../components/ui/MotionPrimitives';
-import { MOTION_DUR, MOTION_EASE, gsap, prefersReducedMotion } from '../lib/motion';
+import { authFetch } from '../lib/firebase';
+import { formatDate, formatWeekdayDate, formatWeekdayShort, getTodayIsoIst } from '../lib/dateTimeFormat';
+import { useAppStore } from '../store/useAppStore';
 import type { DashboardWidgetConfig } from '../types';
 
 interface DashboardSummary {
@@ -110,41 +120,52 @@ function getGreeting(hour: number) {
 }
 
 const DEFAULT_WIDGETS: DashboardWidgetConfig[] = [
-  { id: 'overview', label: 'Daily Overview & Check-in', visible: true, size: 'full', order: 0 },
-  { id: 'cycle', label: 'Cycle Overview', visible: true, size: 'sm', order: 1 },
-  { id: 'today_routine', label: "Today's Routine", visible: true, size: 'lg', order: 2 },
-  { id: 'priorities', label: 'Daily Priorities', visible: true, size: 'md', order: 3 },
-  { id: 'schedule', label: 'Daily Schedule', visible: true, size: 'lg', order: 4 },
-  { id: 'health', label: 'Health & Wellness', visible: true, size: 'md', order: 5 },
-  { id: 'habits', label: 'Daily Anchors & Care', visible: true, size: 'md', order: 6 },
-  { id: 'progress', label: 'Career & Academic Progress', visible: true, size: 'md', order: 7 },
-  { id: 'goals', label: 'Goals & Milestones', visible: true, size: 'md', order: 8 },
-  { id: 'finance_summary', label: 'Money & Budget', visible: true, size: 'sm', order: 9 },
-  { id: 'reading_progress', label: 'Reading Progress', visible: true, size: 'sm', order: 10 },
-  { id: 'growth_focus', label: 'Monthly Skill Tracks', visible: true, size: 'md', order: 11 },
-  { id: 'challenges', label: 'Current Challenges', visible: true, size: 'md', order: 12 },
-  { id: 'annual_vision', label: 'Annual Vision Progress', visible: true, size: 'sm', order: 13 },
-  { id: 'personal_reminders', label: 'Personal Reminders', visible: true, size: 'md', order: 14 },
-  { id: 'upcoming_travel', label: 'Upcoming Travel', visible: true, size: 'sm', order: 15 },
-  { id: 'learning_progress', label: 'Learning Progress', visible: true, size: 'md', order: 16 },
-  { id: 'journal', label: 'Daily Reflection', visible: true, size: 'md', order: 17 },
-  { id: 'focus', label: 'Weekly Focus', visible: true, size: 'md', order: 18 },
+  { id: 'overview', label: 'Daily Executive Metrics', visible: true, size: 'full', order: 0 },
+  { id: 'productivity_chart', label: 'Weekly Productivity & Focus Chart', visible: true, size: 'lg', order: 1 },
+  { id: 'schedule', label: 'Mini Calendar & Schedule', visible: true, size: 'sm', order: 2 },
+  { id: 'priorities', label: "Today's Priorities", visible: true, size: 'sm', order: 3 },
+  { id: 'category_mix', label: 'Activity Category Mix', visible: true, size: 'sm', order: 4 },
+  { id: 'habits', label: 'Habit Heatmap & Anchors', visible: true, size: 'sm', order: 5 },
+  { id: 'goals', label: 'Goals, Projects & Balance Radar', visible: true, size: 'lg', order: 6 },
+  { id: 'health', label: 'Health, Sleep & Cycle Summary', visible: true, size: 'sm', order: 7 },
+  { id: 'today_routine', label: "Today's Routine", visible: true, size: 'full', order: 8 },
+  { id: 'finance_summary', label: 'Monthly Finance Snapshot', visible: true, size: 'sm', order: 9 },
+  { id: 'deadlines', label: 'Deadlines, Challenges & Upcoming', visible: true, size: 'sm', order: 10 },
+  { id: 'journal', label: 'Recent Journal & Reflection', visible: true, size: 'sm', order: 11 },
+  { id: 'cycle', label: 'Cycle Overview Card', visible: true, size: 'sm', order: 12 },
 ];
 
-const QUICK_MOODS = ['Calm', 'Focused', 'Tired', 'Balanced', 'Low', 'Energized'];
+const QUICK_MOODS = ['Calm', 'Focused', 'Balanced', 'Tired', 'Low', 'Energized'];
 
 function mergeWithDefaults(saved?: DashboardWidgetConfig[] | null): DashboardWidgetConfig[] {
   if (!saved || saved.length === 0) return DEFAULT_WIDGETS;
-  const byId = new Map(saved.map((w) => [w.id, w]));
-  const merged = saved.map((w) => ({ ...w }));
+  const validIds = new Set(DEFAULT_WIDGETS.map((d) => d.id));
+  const seen = new Set<string>();
+  const merged: DashboardWidgetConfig[] = [];
+  for (const w of saved) {
+    if (validIds.has(w.id) && !seen.has(w.id)) {
+      seen.add(w.id);
+      merged.push({ ...w });
+    }
+  }
   let nextOrder = merged.length;
   for (const def of DEFAULT_WIDGETS) {
-    if (!byId.has(def.id)) {
-      // Ensure new widgets (especially cycle) appear in sensible position without breaking existing custom order
+    if (!seen.has(def.id)) {
       merged.push({ ...def, order: nextOrder++ });
     }
   }
   return merged.sort((a, b) => a.order - b.order);
+}
+
+function addDaysIso(baseIso: string, delta: number): string {
+  const [y, m, d] = baseIso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + delta));
+  return dt.toISOString().slice(0, 10);
+}
+
+function shortDateLabel(iso: string): string {
+  const [, m, d] = iso.split('-');
+  return `${d}-${m}`;
 }
 
 export const DashboardView: React.FC = () => {
@@ -155,6 +176,9 @@ export const DashboardView: React.FC = () => {
   const habits = useAppStore((s) => s.habits);
   const habitCompletions = useAppStore((s) => s.habitCompletions);
   const goals = useAppStore((s) => s.goals);
+  const projects = useAppStore((s) => s.projects);
+  const skillTracks = useAppStore((s) => s.skillTracks);
+  const languageTracks = useAppStore((s) => s.languageTracks);
   const journalEntries = useAppStore((s) => s.journalEntries);
   const focusSessions = useAppStore((s) => s.focusSessions);
   const sleepLogs = useAppStore((s) => s.sleepLogs);
@@ -173,16 +197,42 @@ export const DashboardView: React.FC = () => {
   const sensitiveUnlocked = useAppStore((s) => s.sensitiveUnlocked);
   const sensitiveLocked = privacyLockEnabled && !sensitiveUnlocked;
 
+  const chartTheme = useEditorialChartTheme();
+
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [quickTask, setQuickTask] = useState('');
   const [intention, setIntention] = useState('');
   const [checkInMood, setCheckInMood] = useState('');
   const [checkInEnergy, setCheckInEnergy] = useState<number | null>(null);
   const [savingCheckIn, setSavingCheckIn] = useState(false);
+
+  const [chartRange, setChartRange] = useState<'7d' | '14d' | '30d'>('7d');
+  const [chartMode, setChartMode] = useState<'stacked' | 'area' | 'habits'>('stacked');
+
+  const now = new Date();
+  const today = getTodayIsoIst(now);
+  const [selectedCalDate, setSelectedCalDate] = useState(today);
+
   const [lifeSnap, setLifeSnap] = useState<{
-    finance?: { currency: string; expenses: number; remaining: number | null; budgetPct: number | null };
+    finance?: {
+      currency: string;
+      expenses: number;
+      income: number;
+      allowance: number;
+      savingsTarget: number;
+      remaining: number | null;
+      budgetPct: number | null;
+    };
     reading?: { completedYear: number; annualTarget: number; currentBook: string | null; currentPct: number };
-    growth?: { monthName: string; academicTitle: string; academicPct: number; nonAcadTitle: string; nonAcadPct: number; totalHours: number; upcomingMilestone: string | null };
+    growth?: {
+      monthName: string;
+      academicTitle: string;
+      academicPct: number;
+      nonAcadTitle: string;
+      nonAcadPct: number;
+      totalHours: number;
+      upcomingMilestone: string | null;
+    };
     expansion?: {
       challenges: Array<{ id: string; title: string; durationDays: number; currentStreak: number; completedDaysCount: number }>;
       vision: { year: number; wordOfYear: string; theme: string; avgPillarProgress: number; milestonesDone: number; milestonesTotal: number; hasVision: boolean };
@@ -214,7 +264,6 @@ export const DashboardView: React.FC = () => {
   const [savingQc, setSavingQc] = useState(false);
 
   const dashRef = useRef<HTMLDivElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
   const customizerRef = useRef<HTMLDivElement>(null);
   const qcBackdropRef = useRef<HTMLDivElement>(null);
   const qcPanelRef = useRef<HTMLDivElement>(null);
@@ -223,11 +272,9 @@ export const DashboardView: React.FC = () => {
   usePopoverMotion(customizing, customizerRef);
   useModalMotion(quickCycleOpen, qcPanelRef, qcBackdropRef);
 
-  const now = new Date();
-  const today = getTodayIsoIst(now);
   const greeting = getGreeting(now.getHours());
   const dateLabel = formatWeekdayDate(today);
-  const layoutMode = preferences?.dashboardLayoutMode || 'compact';
+  const layoutMode = preferences?.dashboardLayoutMode || 'expanded';
   const compact = layoutMode === 'compact';
 
   const loadSummary = useCallback(async () => {
@@ -247,12 +294,12 @@ export const DashboardView: React.FC = () => {
         setQcEnergy(data.cycle.todayEnergy ?? null);
       }
     } catch {
-      // Fail quietly during transient network/restart hiccups; dashboard keeps hydrated state
+      // Quiet fallback keeps hydrated state visible
     }
   }, [today]);
 
   useEffect(() => {
-    loadSummary();
+    void loadSummary();
   }, [loadSummary]);
 
   useEffect(() => {
@@ -276,7 +323,10 @@ export const DashboardView: React.FC = () => {
         finance: fin
           ? {
               currency: fin.preferences?.defaultCurrency || 'INR',
-              expenses: fin.summary?.expense ?? 0,
+              expenses: Number(fin.summary?.expense ?? 0),
+              income: Number(fin.summary?.income ?? 0),
+              allowance: Number(fin.budgetUtilization?.overall?.limit ?? fin.preferences?.monthlyBudgetLimit ?? 5000),
+              savingsTarget: 750,
               remaining: fin.budgetUtilization?.overall?.remaining ?? null,
               budgetPct: fin.budgetUtilization?.overall?.pct ?? null,
             }
@@ -303,7 +353,9 @@ export const DashboardView: React.FC = () => {
         expansion: exp || undefined,
       });
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [today]);
 
   const saveDailyCheckIn = async (overrides?: { intention?: string; mood?: string; energyLevel?: number | null }) => {
@@ -324,9 +376,7 @@ export const DashboardView: React.FC = () => {
         pushToast('Could not save daily check-in.', 'error');
         return;
       }
-      if (overrides === undefined) {
-        pushToast('Daily check-in saved.', 'success');
-      }
+      if (overrides === undefined) pushToast('Daily check-in saved.', 'success');
     } finally {
       setSavingCheckIn(false);
     }
@@ -337,11 +387,7 @@ export const DashboardView: React.FC = () => {
     try {
       const res = await authFetch(`/api/cycle/daily/${today}`, {
         method: 'PUT',
-        body: JSON.stringify({
-          bleedingFlow: qcFlow,
-          mood: qcMood,
-          energyLevel: qcEnergy,
-        }),
+        body: JSON.stringify({ bleedingFlow: qcFlow, mood: qcMood, energyLevel: qcEnergy }),
       });
       if (!res.ok) {
         pushToast('Could not save cycle log.', 'error');
@@ -349,32 +395,31 @@ export const DashboardView: React.FC = () => {
       }
       setQuickCycleOpen(false);
       pushToast('Quick cycle check-in saved privately.', 'success');
-      loadSummary();
+      void loadSummary();
     } finally {
       setSavingQc(false);
     }
   };
 
-  const todayEvents = useMemo(
-    () =>
-      calendarEvents
-        .filter((e) => e.date === today && !e.isCancelled)
-        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [calendarEvents, today],
+  const activeTasks = useMemo(() => tasks.filter((t) => t.status !== 'cancelled'), [tasks]);
+  const completedTasks = useMemo(() => activeTasks.filter((t) => t.status === 'completed'), [activeTasks]);
+  const remainingTasks = useMemo(
+    () => activeTasks.filter((t) => ['inbox', 'not_started', 'in_progress', 'deferred'].includes(t.status)),
+    [activeTasks],
   );
-  const activeTasks = tasks.filter((t) => t.status !== 'cancelled');
-  const completedTasks = activeTasks.filter((t) => t.status === 'completed');
-  const remainingTasks = activeTasks.filter((t) => ['inbox', 'not_started', 'in_progress', 'deferred'].includes(t.status));
-  const overdueCount = remainingTasks.filter((t) => t.deadline && t.deadline < today).length;
+  const overdueTasks = useMemo(
+    () => remainingTasks.filter((t) => t.deadline && t.deadline < today),
+    [remainingTasks, today],
+  );
 
   const topPriorities = useMemo(() => {
     const flagged = remainingTasks.filter((t) => t.isTopPriority);
-    if (flagged.length >= 3) return flagged.slice(0, 3);
+    if (flagged.length >= 4) return flagged.slice(0, 4);
     const rank = { critical: 0, high: 1, medium: 2, low: 3 };
     const rest = remainingTasks
       .filter((t) => !t.isTopPriority)
       .sort((a, b) => (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9));
-    return [...flagged, ...rest].slice(0, 3);
+    return [...flagged, ...rest].slice(0, 4);
   }, [remainingTasks]);
 
   const todayHabitsDone = useMemo(
@@ -388,40 +433,188 @@ export const DashboardView: React.FC = () => {
     return map;
   }, [habitCompletions, today]);
 
-  const plannedFocusHours = useMemo(() => {
-    const mins = remainingTasks.reduce((sum, t) => sum + (t.estimatedMinutes || 0), 0);
-    return Math.min(Number(preferences?.productiveHoursPerDay || 5.5), +(mins / 60).toFixed(1));
-  }, [remainingTasks, preferences]);
+  const actualFocusMinutesToday = useMemo(
+    () => focusSessions.filter((f) => f.date === today).reduce((s, f) => s + f.durationMinutes, 0),
+    [focusSessions, today],
+  );
+  const actualFocusHours = +(actualFocusMinutesToday / 60).toFixed(1);
+  const focusCapHours = Number(preferences?.productiveHoursPerDay || 5.5);
 
-  const actualFocusHours = useMemo(() => {
-    const mins = focusSessions.filter((f) => f.date === today).reduce((s, f) => s + f.durationMinutes, 0);
-    return +(mins / 60).toFixed(1);
-  }, [focusSessions, today]);
+  const taskPct = activeTasks.length ? Math.round((completedTasks.length / activeTasks.length) * 100) : 0;
+  const habitPct = habits.length ? Math.round((todayHabitsDone.size / habits.length) * 100) : 0;
+  const dailyScore = Math.round(taskPct * 0.45 + habitPct * 0.55);
 
-  const taskRatio = activeTasks.length ? completedTasks.length / activeTasks.length : 0;
-  const habitRatio = habits.length ? todayHabitsDone.size / habits.length : 0;
-  const dailyScore = Math.round((taskRatio * 0.45 + habitRatio * 0.55) * 100);
-
-  const weeklyFocusData = useMemo(() => {
-    const days: Array<{ day: string; minutes: number }> = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const iso = getTodayIsoIst(d);
-      const mins = focusSessions.filter((s) => s.date === iso).reduce((sum, s) => sum + s.durationMinutes, 0);
-      days.push({ day: formatWeekdayShort(iso), minutes: mins });
+  // Real time-series dataset for the main Productivity Command Deck Chart
+  const productivitySeries = useMemo(() => {
+    const numDays = chartRange === '7d' ? 7 : chartRange === '14d' ? 14 : 30;
+    const rows: Array<Record<string, string | number>> = [];
+    for (let i = numDays - 1; i >= 0; i--) {
+      const iso = addDaysIso(today, -i);
+      const focusMins = focusSessions.filter((s) => s.date === iso).reduce((sum, s) => sum + s.durationMinutes, 0);
+      const tasksDone = tasks.filter((t) => {
+        if (t.status !== 'completed') return false;
+        const stamp = (t.completedAt || t.updatedAt || '').slice(0, 10);
+        return stamp === iso;
+      }).length;
+      const habitsLogged = new Set(
+        habitCompletions.filter((c) => c.date === iso && c.mode !== 'skipped').map((c) => c.habitId),
+      ).size;
+      const hPct = habits.length ? Math.round((habitsLogged / habits.length) * 100) : 0;
+      rows.push({
+        iso,
+        label: numDays === 7 ? formatWeekdayShort(iso) : shortDateLabel(iso),
+        focusHours: +(focusMins / 60).toFixed(2),
+        focusMins,
+        tasksDone,
+        habitsLogged,
+        habitPct: hPct,
+        activityScore: Math.round(focusMins / 10 + tasksDone * 6 + habitsLogged * 4),
+      });
     }
-    return days;
-  }, [focusSessions]);
+    return rows;
+  }, [chartRange, today, focusSessions, tasks, habitCompletions, habits.length]);
 
-  const widgets = useMemo(() => mergeWithDefaults(preferences?.dashboardWidgets), [preferences?.dashboardWidgets]);
+  const hasProductivityData = productivitySeries.some(
+    (r) => Number(r.focusMins) > 0 || Number(r.tasksDone) > 0 || Number(r.habitsLogged) > 0,
+  );
+
+  const focusSparkline = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) => {
+        const iso = addDaysIso(today, -(6 - i));
+        const mins = focusSessions.filter((s) => s.date === iso).reduce((s, f) => s + f.durationMinutes, 0);
+        return { value: mins };
+      }),
+    [focusSessions, today],
+  );
+
+  // Marked dates for Mini Calendar (events + task deadlines)
+  const markedDates = useMemo(() => {
+    const s = new Set<string>();
+    calendarEvents.filter((e) => !e.isCancelled).forEach((e) => s.add(e.date));
+    remainingTasks.forEach((t) => {
+      if (t.deadline) s.add(t.deadline);
+    });
+    return s;
+  }, [calendarEvents, remainingTasks]);
+
+  const selectedDayEvents = useMemo(
+    () =>
+      calendarEvents
+        .filter((e) => e.date === selectedCalDate && !e.isCancelled)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime))
+        .map((e) => ({
+          id: e.id,
+          time: e.startTime,
+          endTime: e.endTime,
+          title: e.title,
+          meta: [e.category, e.location].filter(Boolean).join(' · '),
+          completed: e.completed,
+          tone:
+            e.eventType === 'class'
+              ? ('slate' as const)
+              : e.eventType === 'habit'
+                ? ('sage' as const)
+                : e.eventType === 'fixed'
+                  ? ('rose' as const)
+                  : ('brand' as const),
+        })),
+    [calendarEvents, selectedCalDate],
+  );
+
+  // Category Mix Donut (real focus minutes first, falling back to active task counts by category)
+  const categoryMix = useMemo(() => {
+    const focusByCat = new Map<string, number>();
+    focusSessions.forEach((s) => {
+      const cat = s.category || 'General';
+      focusByCat.set(cat, (focusByCat.get(cat) || 0) + s.durationMinutes);
+    });
+    const useFocus = focusByCat.size > 0;
+    const source = new Map<string, number>();
+    if (useFocus) {
+      focusByCat.forEach((v, k) => source.set(k, v));
+    } else {
+      activeTasks.forEach((t) => {
+        const cat = t.category || 'General';
+        source.set(cat, (source.get(cat) || 0) + 1);
+      });
+    }
+    const items = Array.from(source.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 6);
+    const total = items.reduce((a, b) => a + b.value, 0);
+    return {
+      items,
+      total,
+      mode: useFocus ? ('minutes' as const) : ('tasks' as const),
+    };
+  }, [focusSessions, activeTasks]);
+
+  // 28-day Habit Consistency Heatmap (real habitCompletions)
+  const habitHeatmapCells = useMemo(() => {
+    return Array.from({ length: 28 }, (_, i) => {
+      const iso = addDaysIso(today, -(27 - i));
+      const count = new Set(
+        habitCompletions.filter((c) => c.date === iso && c.mode !== 'skipped').map((c) => c.habitId),
+      ).size;
+      return {
+        date: iso,
+        count,
+        label: `${formatDate(iso)}: ${count}/${habits.length || 0} anchors`,
+      };
+    });
+  }, [habitCompletions, habits.length, today]);
+
+  // Domain Balance Radar (real percentages from Goals, Projects, Habits, Academics, Languages, Growth)
+  const balanceRadarData = useMemo(() => {
+    const goalsAvg = goals.length
+      ? Math.round(goals.reduce((s, g) => s + (g.progressPercent || 0), 0) / goals.length)
+      : 0;
+    const projectsAvg = projects.length
+      ? Math.round(projects.reduce((s, p) => s + (p.progressPercent || 0), 0) / projects.length)
+      : 0;
+    const skillsAvg = skillTracks.length
+      ? Math.round(skillTracks.reduce((s, t) => s + (t.progressPercent || 0), 0) / skillTracks.length)
+      : 0;
+    const langsAvg = summary?.languages.length
+      ? Math.min(
+          100,
+          Math.round(
+            (summary.languages.reduce((s, l) => s + l.weeklyMinutes, 0) /
+              Math.max(1, summary.languages.reduce((s, l) => s + (l.targetMinutesPerWeek || 60), 0))) *
+              100,
+          ),
+        )
+      : 0;
+    const growthAvg = lifeSnap.growth
+      ? Math.round(((lifeSnap.growth.academicPct || 0) + (lifeSnap.growth.nonAcadPct || 0)) / 2)
+      : 0;
+
+    return [
+      { subject: 'Tasks', value: taskPct },
+      { subject: 'Habits', value: habitPct },
+      { subject: 'Goals', value: goalsAvg },
+      { subject: 'Projects', value: projectsAvg },
+      { subject: 'Skills', value: skillsAvg },
+      { subject: 'Growth', value: growthAvg || langsAvg },
+    ];
+  }, [goals, projects, skillTracks, summary?.languages, lifeSnap.growth, taskPct, habitPct]);
+
+  // Real 7-day Sleep chart data
+  const sleepChartData = useMemo(() => {
+    return sleepLogs.slice(-7).map((s) => ({
+      day: shortDateLabel(s.date),
+      hours: Number(Number(s.durationHours).toFixed(1)),
+    }));
+  }, [sleepLogs]);
 
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickTask.trim()) return;
     await createTask({ title: quickTask.trim(), startDate: today, status: 'not_started' });
     setQuickTask('');
-    pushToast('Task added.', 'success');
+    pushToast('Task added to your workspace.', 'success');
   };
 
   const handleGenerateGreeting = async () => {
@@ -441,16 +634,18 @@ export const DashboardView: React.FC = () => {
       if (!res.ok) throw new Error(data.error || 'AI unavailable');
       setAiNote(data.message || '');
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'AI greeting unavailable right now.', 'error');
+      pushToast(err instanceof Error ? err.message : 'AI check-in unavailable right now.', 'error');
     } finally {
       setLoadingAi(false);
     }
   };
 
+  const widgets = useMemo(() => mergeWithDefaults(preferences?.dashboardWidgets), [preferences?.dashboardWidgets]);
+  const isVisible = (id: string) => widgets.find((w) => w.id === id)?.visible !== false;
+
   const saveWidgets = (next: DashboardWidgetConfig[]) => {
     updatePreferences({ dashboardWidgets: next.map((w, i) => ({ ...w, order: i })) });
   };
-
   const moveWidget = (id: string, dir: -1 | 1) => {
     const idx = widgets.findIndex((w) => w.id === id);
     const swap = idx + dir;
@@ -458,50 +653,15 @@ export const DashboardView: React.FC = () => {
     const copy = [...widgets];
     [copy[idx], copy[swap]] = [copy[swap], copy[idx]];
     saveWidgets(copy);
-    if (!prefersReducedMotion() && gridRef.current) {
-      requestAnimationFrame(() => {
-        const el = gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${id}"]`);
-        if (el) {
-          gsap.fromTo(
-            el,
-            { opacity: 0.72, y: dir * -10 },
-            { opacity: 1, y: 0, duration: MOTION_DUR.fast, ease: MOTION_EASE.primary, clearProps: 'transform,opacity' },
-          );
-        }
-      });
-    }
   };
-
   const toggleWidget = (id: string) => {
     saveWidgets(widgets.map((w) => (w.id === id ? { ...w, visible: !w.visible } : w)));
   };
-
-  const cycleSize = (id: string) => {
-    const order: DashboardWidgetConfig['size'][] = ['sm', 'md', 'lg', 'full'];
-    saveWidgets(
-      widgets.map((w) => {
-        if (w.id !== id) return w;
-        const nextSize = order[(order.indexOf(w.size) + 1) % order.length];
-        return { ...w, size: nextSize };
-      }),
-    );
-  };
-
   const hideSensitiveHealth = () => {
-    saveWidgets(
-      widgets.map((w) => (w.id === 'cycle' || w.id === 'health' ? { ...w, visible: false } : w)),
-    );
+    saveWidgets(widgets.map((w) => (w.id === 'cycle' || w.id === 'health' ? { ...w, visible: false } : w)));
     pushToast('Sensitive health widgets hidden (data preserved).', 'info');
   };
 
-  const colSpanClass = (size: DashboardWidgetConfig['size']) => {
-    if (size === 'full') return 'lg:col-span-12';
-    if (size === 'lg') return 'lg:col-span-8';
-    if (size === 'sm') return 'lg:col-span-4';
-    return 'lg:col-span-6';
-  };
-
-  const cardPad = compact ? 'p-4' : 'p-5';
   const latestWeight = weightLogs[weightLogs.length - 1];
   const latestWorkout = fitnessLogs[0];
   const avgSleep = sleepLogs.length
@@ -517,75 +677,108 @@ export const DashboardView: React.FC = () => {
         ? Math.min(100, Math.round((cycle.currentCycleDay / 28) * 100))
         : 0;
 
+  const fin = lifeSnap.finance;
+  const finCurrency = fin?.currency === 'USD' ? '$' : fin?.currency === 'EUR' ? '€' : fin?.currency === 'GBP' ? '£' : '₹';
+  const finLimit = fin?.allowance || 5000;
+  const finSpent = fin?.expenses || 0;
+  const finRemaining = Math.max(0, fin?.remaining ?? finLimit - finSpent);
+  const finDonutData = [
+    { name: 'Spent', value: Math.max(0, finSpent), color: chartTheme.primary },
+    { name: 'Remaining', value: finRemaining, color: chartTheme.isDark ? '#3a2c22' : '#E4CDAF' },
+  ];
+
+  const gapClass = compact ? 'gap-4' : 'gap-5';
+
   return (
     <div ref={dashRef} className={compact ? 'space-y-4' : 'space-y-6'}>
-      {/* Welcome header & actions */}
-      <div data-gsap-header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between pb-1">
-        <div className="min-w-0">
-          <p className="text-xs text-[var(--text-muted)] font-mono-num">
-            {dateLabel}
-            <span className="mx-1.5 opacity-50" aria-hidden="true">·</span>
-            <span className="font-sans">Semester 4 starts</span> {formatDate(preferences?.collegeStartDate || '2027-01-07')}
-          </p>
-          <h1 className="life-title mt-1.5 text-[var(--text-primary)]">
-            {greeting}, {profile?.displayName || 'Student'}
-          </h1>
-          <p className="life-subtitle mt-1.5 max-w-2xl">
-            {aiNote || 'Consistency over perfection. Focus on what moves today forward while protecting your rest.'}
-          </p>
+      {/* HERO MASTHEAD & DAILY CHECK-IN BAND */}
+      <section className={`grid grid-cols-1 xl:grid-cols-12 ${gapClass} items-stretch`}>
+        {/* Art-directed Hero Welcome Card */}
+        <div
+          data-gsap-header
+          className="xl:col-span-8 relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] min-h-[208px] flex flex-col justify-between"
+        >
+          <img
+            src={heroStillLifeImg}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover object-right opacity-90 dark:opacity-28 pointer-events-none select-none"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-[#FBF6F0]/95 via-[#FBF6F0]/86 to-[#FBF6F0]/35 dark:from-[#1f0b11]/96 dark:via-[#230c13]/90 dark:to-[#230c13]/55"
+          />
+
+          <div className="relative z-10 p-6 sm:p-7 flex flex-col justify-between h-full gap-5">
+            <div className="space-y-2 max-w-xl">
+              <p className="text-xs font-medium text-[var(--dusty-rose)] dark:text-[var(--champagne)] font-mono-num">
+                {dateLabel}
+                <span className="mx-2 opacity-45" aria-hidden="true">·</span>
+                <span className="font-sans">Semester 4 begins {formatDate(preferences?.collegeStartDate || '2027-01-07')}</span>
+              </p>
+              <h1 className="font-display text-3xl sm:text-[2.35rem] font-medium tracking-tight text-[var(--heading-color)] leading-[1.12]">
+                {greeting}, {profile?.displayName || 'Student'}
+              </h1>
+              <p className="text-[13px] sm:text-sm leading-relaxed text-[var(--text-secondary)] max-w-lg">
+                {aiNote || 'Move through today with calm clarity. Focus on meaningful progress while protecting your rest.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setActiveNav('planner')}
+                className="life-btn-primary !px-4 !py-2 !text-xs whitespace-nowrap"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Plan with AI
+              </button>
+              <button
+                type="button"
+                onClick={handleGenerateGreeting}
+                disabled={loadingAi}
+                className="life-btn-secondary !px-3.5 !py-2 !text-xs whitespace-nowrap bg-[var(--surface)]/85 backdrop-blur-sm"
+              >
+                {loadingAi ? 'Checking in...' : 'Daily reflection prompt'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomizing((c) => !c)}
+                className="life-btn-secondary !px-3 !py-2 !text-xs whitespace-nowrap bg-[var(--surface)]/85 backdrop-blur-sm"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Customize
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleGenerateGreeting}
-            disabled={loadingAi}
-            className="life-btn-secondary px-3 py-1.5 text-xs whitespace-nowrap"
-          >
-            {loadingAi ? 'Checking in...' : 'Daily AI check-in'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setCustomizing((c) => !c)}
-            className="life-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Customize
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveNav('planner')}
-            className="life-btn-primary px-3.5 py-1.5 text-xs whitespace-nowrap"
-          >
-            Plan with AI
-          </button>
-        </div>
-      </div>
-
-      {/* DB-backed Daily Check-In + Quick Task Capture */}
-      <div data-gsap-stagger className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-subtle)]">
-        <div className="lg:col-span-7 px-4 py-3 space-y-2.5">
-          <div className="flex items-center gap-2">
+        {/* Daily Check-In + Quick Capture Deck */}
+        <div
+          data-gsap-stagger
+          className="xl:col-span-4 surface-card rounded-2xl p-5 flex flex-col justify-between gap-4"
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-medium text-[var(--heading-color)]">Daily Check-In</h2>
+              <button
+                type="button"
+                disabled={savingCheckIn}
+                onClick={() => void saveDailyCheckIn()}
+                className="text-xs font-medium text-brand hover:underline"
+              >
+                {savingCheckIn ? 'Saving...' : 'Save'}
+              </button>
+            </div>
             <input
               type="text"
               value={intention}
               onChange={(e) => setIntention(e.target.value)}
-              onBlur={() => saveDailyCheckIn()}
-              placeholder="Today's intention (saved to your account)..."
-              className="flex-1 bg-transparent text-xs sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              onBlur={() => void saveDailyCheckIn()}
+              placeholder="What is your single intention today?"
+              className="life-input !py-2 !text-xs"
             />
-            <button
-              type="button"
-              disabled={savingCheckIn}
-              onClick={() => saveDailyCheckIn()}
-              className="text-[11px] font-medium text-brand hover:underline shrink-0"
-            >
-              {savingCheckIn ? 'Saving...' : 'Save'}
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
             <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[11px] text-[var(--text-muted)] mr-1">Mood</span>
               {QUICK_MOODS.map((m) => (
                 <button
                   key={m}
@@ -593,119 +786,107 @@ export const DashboardView: React.FC = () => {
                   onClick={() => {
                     const next = checkInMood === m ? '' : m;
                     setCheckInMood(next);
-                    saveDailyCheckIn({ mood: next });
+                    void saveDailyCheckIn({ mood: next });
                   }}
-                  className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     checkInMood === m
-                      ? 'bg-brand/15 text-brand font-medium'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
+                      ? 'bg-brand'
+                      : 'bg-[var(--surface-sunken)] text-[var(--text-secondary)] hover:text-[var(--heading-color)]'
                   }`}
                 >
                   {m}
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-1">
-              <span className="text-[11px] text-[var(--text-muted)] mr-0.5">Energy</span>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => {
-                    const next = checkInEnergy === n ? null : n;
-                    setCheckInEnergy(next);
-                    saveDailyCheckIn({ energyLevel: next });
-                  }}
-                  className={`h-5 w-5 rounded text-[11px] font-mono-num transition-colors ${
-                    checkInEnergy === n
-                      ? 'bg-brand text-white'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[11px] text-[var(--text-muted)]">Energy level</span>
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      const next = checkInEnergy === n ? null : n;
+                      setCheckInEnergy(next);
+                      void saveDailyCheckIn({ energyLevel: next });
+                    }}
+                    className={`h-6 w-6 rounded-md font-mono-num text-[11px] font-medium transition-colors ${
+                      checkInEnergy === n
+                        ? 'bg-brand'
+                        : 'bg-[var(--surface-sunken)] text-[var(--text-muted)] hover:text-[var(--heading-color)]'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
 
-        <form onSubmit={handleQuickAdd} className="lg:col-span-5 flex items-center gap-2 px-4 py-3">
-          <input
-            type="text"
-            value={quickTask}
-            onChange={(e) => setQuickTask(e.target.value)}
-            placeholder="Quick capture a task..."
-            className="flex-1 bg-transparent text-xs sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="life-btn-secondary inline-flex items-center gap-1 px-3 py-1.5 text-xs whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" /> Add
-          </button>
-        </form>
-      </div>
+          <form onSubmit={handleQuickAdd} className="pt-3 border-t border-[var(--border-subtle)] flex items-center gap-2">
+            <input
+              type="text"
+              value={quickTask}
+              onChange={(e) => setQuickTask(e.target.value)}
+              placeholder="Quick capture a task..."
+              className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+            <button type="submit" className="life-btn-secondary !py-1.5 !px-3 !text-xs shrink-0">
+              <Plus className="h-3.5 w-3.5" /> Add
+            </button>
+          </form>
+        </div>
+      </section>
 
       {/* Widget customizer panel */}
       {customizing && (
-        <div ref={customizerRef} className="surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div ref={customizerRef} className="surface-card rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Customize dashboard</h2>
-              <p className="text-[11px] text-stone-500">Hiding a widget never deletes your saved data. Changes persist to your account.</p>
+              <h2 className="font-display text-base font-medium text-[var(--heading-color)]">Customize Dashboard</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Toggle sections or switch density. Hiding a widget never deletes your saved data.
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 p-0.5 text-[11px]">
+              <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-0.5 text-[11px]">
                 {(['compact', 'expanded'] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
                     onClick={() => updatePreferences({ dashboardLayoutMode: mode })}
-                    className={`rounded px-2.5 py-1 capitalize font-medium ${
-                      layoutMode === mode ? 'bg-brand text-white' : 'text-stone-500'
+                    className={`rounded-lg px-2.5 py-1 capitalize font-medium ${
+                      layoutMode === mode ? 'bg-[var(--surface)] text-[var(--heading-color)]' : 'text-[var(--text-muted)]'
                     }`}
                   >
                     {mode}
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={hideSensitiveHealth}
-                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 dark:border-stone-700 px-2.5 py-1 text-[11px] hover:bg-stone-100 dark:hover:bg-stone-800"
-              >
-                <Shield className="h-3 w-3" /> Hide health widgets
+              <button type="button" onClick={hideSensitiveHealth} className="life-btn-secondary !py-1.5 !px-3 !text-[11px]">
+                <Shield className="h-3.5 w-3.5" /> Hide health widgets
               </button>
-              <button
-                type="button"
-                onClick={() => saveWidgets(DEFAULT_WIDGETS)}
-                className="inline-flex items-center gap-1 text-[11px] text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 px-2 py-1"
-              >
-                <RotateCcw className="h-3 w-3" /> Reset default
+              <button type="button" onClick={() => saveWidgets(DEFAULT_WIDGETS)} className="life-btn-quiet !py-1.5 !px-2.5 !text-[11px]">
+                <RotateCcw className="h-3.5 w-3.5" /> Reset default
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
             {widgets.map((w, i) => (
               <div
                 key={w.id}
-                className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-sunken)] border border-[var(--border-subtle)] px-3 py-2 text-xs"
               >
-                <span className="font-medium text-[var(--text-primary)] truncate">
-                  {w.label} <span className="text-[10px] text-[var(--text-muted)] font-mono-num ml-1">{w.size}</span>
-                </span>
-                <div className="flex items-center gap-1 shrink-0">
+                <span className="font-medium text-[var(--text-primary)] truncate">{w.label}</span>
+                <div className="flex items-center gap-0.5 shrink-0">
                   <button type="button" onClick={() => moveWidget(w.id, -1)} disabled={i === 0} className="p-1 disabled:opacity-30" aria-label={`Move ${w.label} up`}>
-                    <ArrowUp className="h-3.5 w-3.5" />
+                    <ArrowUp className="h-3 w-3" />
                   </button>
                   <button type="button" onClick={() => moveWidget(w.id, 1)} disabled={i === widgets.length - 1} className="p-1 disabled:opacity-30" aria-label={`Move ${w.label} down`}>
-                    <ArrowDown className="h-3.5 w-3.5" />
+                    <ArrowDown className="h-3 w-3" />
                   </button>
-                  <button type="button" onClick={() => cycleSize(w.id)} className="p-1" title="Cycle size (sm/md/lg/full)" aria-label={`Resize ${w.label}`}>
-                    <Maximize2 className="h-3.5 w-3.5" />
-                  </button>
-                  <button type="button" onClick={() => toggleWidget(w.id)} className="p-1" aria-label={`Toggle ${w.label} visibility`}>
-                    {w.visible ? <Eye className="h-3.5 w-3.5 text-brand" /> : <EyeOff className="h-3.5 w-3.5 text-stone-400" />}
+                  <button type="button" onClick={() => toggleWidget(w.id)} className="p-1" aria-label={`Toggle ${w.label}`}>
+                    {w.visible ? <Eye className="h-3.5 w-3.5 text-brand" /> : <EyeOff className="h-3.5 w-3.5 text-[var(--text-muted)]" />}
                   </button>
                 </div>
               </div>
@@ -714,865 +895,713 @@ export const DashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Configurable Widget Grid */}
-      <div ref={gridRef} className={`grid grid-cols-1 lg:grid-cols-12 ${compact ? 'gap-3' : 'gap-4'} items-stretch`}>
-        {widgets
-          .filter((w) => w.visible && !(w.id === 'cycle' && cycle?.showDashboardWidget === false))
-          .map((w) => {
-            if (w.id === 'overview') {
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] overflow-hidden`}
-                >
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-[var(--border-subtle)]">
-                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">Active tasks</p>
-                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
-                        <AnimatedNumber value={remainingTasks.length} />
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">
-                        {overdueCount ? `${overdueCount} overdue` : `${completedTasks.length} done`}
-                      </p>
-                    </div>
-                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">Planned focus</p>
-                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
-                        <AnimatedNumber value={plannedFocusHours} decimals={1} suffix="h" />
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">
-                        Cap {preferences?.productiveHoursPerDay || 5.5}h
-                      </p>
-                    </div>
-                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">Actual focus</p>
-                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
-                        <AnimatedNumber value={actualFocusHours} decimals={1} suffix="h" />
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">Logged today</p>
-                    </div>
-                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">Habits today</p>
-                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
-                        <AnimatedNumber value={todayHabitsDone.size} />/{habits.length}
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">Full or min</p>
-                    </div>
-                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">Assignments due</p>
-                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
-                        <AnimatedNumber value={summary?.academics.pendingAssignmentsCount ?? 0} />
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">Academics</p>
-                    </div>
-                    <div className={`min-w-0 ${compact ? 'px-4 py-3' : 'px-5 py-4'}`}>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">Daily score</p>
-                      <p className={`mt-1 font-mono-num ${compact ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight text-[var(--text-primary)]`}>
-                        <AnimatedNumber value={dailyScore} suffix="%" />
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] opacity-80 truncate mt-0.5">Rest respected</p>
-                    </div>
-                  </div>
-                </section>
-              );
+      {/* ROW 1 — EXECUTIVE DAILY KPI STRIP (5 balanced metrics) */}
+      {isVisible('overview') && (
+        <section className={`grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 ${gapClass}`}>
+          <MetricCard
+            label="Task Completion"
+            value={<AnimatedNumber value={completedTasks.length} suffix={`/${activeTasks.length}`} />}
+            detail={overdueTasks.length ? `${overdueTasks.length} overdue` : `${remainingTasks.length} remaining`}
+            visual={<ProgressRing percent={taskPct} size={50} tone="brand" label={`${taskPct}%`} />}
+            onClick={() => setActiveNav('tasks')}
+          />
+          <MetricCard
+            label="Focus Today"
+            value={<AnimatedNumber value={actualFocusHours} decimals={1} suffix="h" />}
+            detail={`Daily cap ${focusCapHours}h`}
+            tone="slate"
+            visual={
+              <div className="w-16">
+                <SparklineMini data={focusSparkline} color={chartTheme.slate} height={36} />
+              </div>
             }
+            onClick={() => setActiveNav('analytics')}
+          />
+          <MetricCard
+            label="Habits Logged"
+            value={<AnimatedNumber value={todayHabitsDone.size} suffix={`/${habits.length}`} />}
+            detail="Full or minimum wins"
+            tone="sage"
+            visual={<ProgressRing percent={habitPct} size={50} tone="sage" label={`${habitPct}%`} />}
+            onClick={() => setActiveNav('habits')}
+          />
+          <MetricCard
+            label="Mood & Energy"
+            value={checkInMood || 'Check in'}
+            detail={checkInEnergy ? `Energy ${checkInEnergy} / 5` : 'Set in Daily Check-In'}
+            tone="blush"
+            visual={
+              <div className="flex items-end gap-1 h-9 px-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <span
+                    key={n}
+                    className={`w-1.5 rounded-full transition-all ${
+                      checkInEnergy && n <= checkInEnergy
+                        ? 'bg-[var(--accent-rose)]'
+                        : 'bg-[var(--border-subtle)]'
+                    }`}
+                    style={{ height: `${8 + n * 5}px` }}
+                  />
+                ))}
+              </div>
+            }
+          />
+          <MetricCard
+            label="Daily Score"
+            value={<AnimatedNumber value={dailyScore} suffix="%" />}
+            detail={`Level ${profile?.level || 1} · ${profile?.xp || 0} XP`}
+            tone="champagne"
+            visual={<ProgressRing percent={dailyScore} size={50} tone="amber" label={`${dailyScore}`} />}
+            onClick={() => setActiveNav('analytics')}
+          />
+        </section>
+      )}
 
-            if (w.id === 'cycle') {
-              if (sensitiveLocked) {
-                return (
-                  <section
-                    key={w.id}
-                    data-widget-id={w.id}
-                    data-gsap-stagger
-                    className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-center`}
-                  >
-                    <PrivacyLockCard title="Personal check-in" compact />
-                  </section>
-                );
-              }
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-between gap-3`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <Droplets className="h-4 w-4 text-[#d98299] shrink-0" />
-                      <h2 className="text-sm font-semibold text-[var(--text-primary)]">Cycle overview</h2>
+      {/* ROW 2 — PRODUCTIVITY COMMAND DECK (8 + 4) */}
+      {(isVisible('productivity_chart') || isVisible('schedule')) && (
+        <section className={`grid grid-cols-1 xl:grid-cols-12 ${gapClass} items-stretch`}>
+          {isVisible('productivity_chart') && (
+            <div className={isVisible('schedule') ? 'xl:col-span-8 flex' : 'xl:col-span-12 flex'}>
+              <ChartCard
+                className="w-full"
+                eyebrow="Productivity Analytics"
+                title="Focus, Tasks & Consistency"
+                subtitle="Live output computed from your recorded focus sessions, completed tasks, and daily anchors"
+                controls={
+                  <>
+                    <div className="inline-flex rounded-lg bg-[var(--surface-sunken)] p-0.5 border border-[var(--border-subtle)] text-[11px]">
+                      {(
+                        [
+                          { id: 'stacked', label: 'Stacked' },
+                          { id: 'area', label: 'Trend' },
+                          { id: 'habits', label: 'Habits %' },
+                        ] as const
+                      ).map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setChartMode(m.id)}
+                          className={`rounded-md px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
+                            chartMode === m.id
+                              ? 'bg-[var(--surface)] text-[var(--heading-color)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--heading-color)]'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
                     </div>
-                    <Lock className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-xl font-semibold font-mono-num text-[var(--text-primary)]">
-                        {cycle?.currentCycleDay ? `Day ${cycle.currentCycleDay}` : 'Not set'}
-                      </p>
-                      <span className="text-[11px] text-[var(--text-muted)] capitalize">
-                        {cycle?.periodStatus === 'period_logged'
-                          ? 'Period logged'
-                          : cycle?.periodStatus === 'predicted_period'
-                            ? 'Est. period'
-                            : cycle?.predictedNextPeriodStart
-                              ? `Next est. ${formatDate(cycle.predictedNextPeriodStart)}`
-                              : 'No prediction'}
-                      </span>
+                    <div className="inline-flex rounded-lg bg-[var(--surface-sunken)] p-0.5 border border-[var(--border-subtle)] text-[11px]">
+                      {(['7d', '14d', '30d'] as const).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setChartRange(r)}
+                          className={`rounded-md px-2 py-1 font-mono-num font-medium transition-colors ${
+                            chartRange === r
+                              ? 'bg-[var(--surface)] text-[var(--heading-color)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--heading-color)]'
+                          }`}
+                        >
+                          {r}
+                        </button>
+                      ))}
                     </div>
-                    <div className="h-1 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
-                      <div
-                        data-gsap-bar
-                        className="h-full rounded-full bg-[#c97388] origin-left transition-[width] duration-300"
-                        style={{ width: `${cycleProgressPct}%` }}
-                      />
-                    </div>
-                    <p className="text-[11px] text-stone-500 line-clamp-1">
-                      {cycle?.todayLogged
-                        ? `Logged today${cycle.todayFlow && cycle.todayFlow !== 'none' ? ` · ${cycle.todayFlow}` : ''}`
-                        : cycle?.daysUntilNextPeriod !== null && cycle?.daysUntilNextPeriod !== undefined
-                          ? cycle.daysUntilNextPeriod > 0
-                            ? `Estimated in ~${cycle.daysUntilNextPeriod} day(s)`
-                            : 'Estimated window active'
-                          : 'Private tracking · no detailed symptoms shown here'}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
+                  </>
+                }
+                empty={!hasProductivityData}
+                emptyTitle="Your productivity curve begins with one session"
+                emptyDescription="Start a focus timer, complete a task, or log a habit anchor to visualize your daily momentum."
+                emptyActionLabel="Start focus timer"
+                onEmptyAction={() => openFocusTimer(null)}
+                heightClass="h-72"
+                footer={
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono-num">
+                      {productivitySeries.reduce((a, b) => a + Number(b.focusMins), 0)} min focused ·{' '}
+                      {productivitySeries.reduce((a, b) => a + Number(b.tasksDone), 0)} tasks completed
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setQuickCycleOpen(true)}
-                      className="flex-1 rounded-lg bg-brand/10 border border-brand/30 py-1.5 text-[11px] font-medium text-brand hover:bg-brand/15"
+                      onClick={() => setActiveNav('analytics')}
+                      className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
                     >
-                      Quick log
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openHealthTab('cycle')}
-                      className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 py-1.5 text-[11px] font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-                    >
-                      Open tracker
+                      Open full analytics <ArrowUpRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                </section>
-              );
-            }
+                }
+              >
+                {chartMode === 'stacked' ? (
+                  <EditorialStackedBarChart
+                    data={productivitySeries}
+                    xKey="label"
+                    heightClass="h-72"
+                    series={[
+                      { key: 'tasksDone', label: 'Tasks done', color: chartTheme.primary },
+                      { key: 'habitsLogged', label: 'Habits logged', color: chartTheme.sage },
+                      { key: 'focusHours', label: 'Focus (h)', color: chartTheme.slate },
+                    ]}
+                  />
+                ) : chartMode === 'area' ? (
+                  <EditorialAreaChart
+                    data={productivitySeries}
+                    xKey="label"
+                    heightClass="h-72"
+                    series={[
+                      { key: 'activityScore', label: 'Activity index', color: chartTheme.primary },
+                      { key: 'focusMins', label: 'Focus minutes', color: chartTheme.terracotta },
+                    ]}
+                  />
+                ) : (
+                  <EditorialLineChart
+                    data={productivitySeries}
+                    xKey="label"
+                    heightClass="h-72"
+                    unit="%"
+                    yDomain={[0, 100]}
+                    series={[{ key: 'habitPct', label: 'Habit consistency', color: chartTheme.sage }]}
+                  />
+                )}
+              </ChartCard>
+            </div>
+          )}
 
-            if (w.id === 'today_routine') {
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900`}
+          {isVisible('schedule') && (
+            <section className={`${isVisible('productivity_chart') ? 'xl:col-span-4' : 'xl:col-span-12'} surface-card rounded-2xl p-5 flex flex-col gap-4`}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-[17px] font-medium text-[var(--heading-color)]">Schedule</h2>
+                  <p className="text-[11px] text-[var(--text-muted)] font-mono-num">{formatDate(selectedCalDate)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('calendar')}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
                 >
-                  <TodayRoutineWidget compact={compact} cardPad={cardPad} />
-                </section>
-              );
-            }
+                  <CalendarPlus className="h-3.5 w-3.5" /> Calendar
+                </button>
+              </div>
 
-            if (w.id === 'priorities') {
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col`}
-                >
-                  <div className="flex items-center justify-between mb-2.5">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Daily priorities</h2>
-                    <button type="button" onClick={() => setActiveNav('tasks')} className="text-xs text-brand hover:underline">
-                      View all ({remainingTasks.length})
-                    </button>
+              <EditorialMiniCalendar
+                selectedDate={selectedCalDate}
+                onSelectDate={setSelectedCalDate}
+                markedDates={markedDates}
+              />
+
+              <div className="border-t border-[var(--border-subtle)] pt-3 flex-1 overflow-y-auto max-h-[210px]">
+                <EditorialTimeline
+                  items={selectedDayEvents}
+                  onToggle={(item) => updateEvent(item.id, { completed: !item.completed })}
+                  emptyText="No blocks scheduled on this date."
+                />
+              </div>
+            </section>
+          )}
+        </section>
+      )}
+
+      {/* ROW 3 — PRIORITIES, CATEGORY DONUT & HABIT HEATMAP (4 + 4 + 4) */}
+      {(isVisible('priorities') || isVisible('category_mix') || isVisible('habits')) && (
+        <section className={`grid grid-cols-1 lg:grid-cols-12 ${gapClass} items-stretch`}>
+          {isVisible('priorities') && (
+            <section className="lg:col-span-4 surface-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="font-display text-[17px] font-medium text-[var(--heading-color)]">Today&apos;s Priorities</h2>
+                    <p className="text-[11px] text-[var(--text-muted)]">Top focus items to move forward</p>
                   </div>
-                  {topPriorities.length === 0 ? (
-                    <p className="text-xs text-stone-500 py-4">All clear for now. Use quick capture above to add a priority.</p>
-                  ) : (
-                    <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-                      {topPriorities.map((t, i) => (
-                        <li key={t.id} className="py-2 flex items-start justify-between gap-2">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => updateTask(t.id, { status: 'completed' })}
-                              aria-label={`Complete ${t.title}`}
-                              className="mt-0.5 h-4 w-4 rounded-full border border-stone-300 dark:border-stone-600 flex items-center justify-center text-stone-400 hover:border-brand hover:text-brand shrink-0"
-                            >
-                              <Check className="h-2.5 w-2.5" />
-                            </button>
-                            <div className="min-w-0">
-                              <p className="text-xs sm:text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
-                                {i + 1}. {t.title}
-                              </p>
-                              <p className="text-[11px] text-stone-500">
-                                {t.priority}
-                                {t.deadline ? ` · Due ${formatDate(t.deadline)}` : ''}
-                                {t.estimatedMinutes ? ` · ~${t.estimatedMinutes}m` : ''}
-                              </p>
-                            </div>
-                          </div>
+                  <button type="button" onClick={() => setActiveNav('tasks')} className="text-xs font-medium text-brand hover:underline">
+                    All ({remainingTasks.length})
+                  </button>
+                </div>
+
+                {topPriorities.length === 0 ? (
+                  <ChartEmptyState
+                    compact
+                    title="All priorities cleared"
+                    description="Capture a new task above or enjoy protected rest time."
+                    actionLabel="Open Tasks"
+                    onAction={() => setActiveNav('tasks')}
+                  />
+                ) : (
+                  <ul className="divide-y divide-[var(--border-subtle)]">
+                    {topPriorities.map((t, i) => (
+                      <li key={t.id} className="py-2.5 flex items-start justify-between gap-2.5">
+                        <div className="flex items-start gap-2.5 min-w-0">
                           <button
                             type="button"
-                            onClick={() => openFocusTimer(t.id)}
-                            className="p-1 text-stone-400 hover:text-brand shrink-0"
-                            aria-label={`Focus on ${t.title}`}
+                            onClick={() => updateTask(t.id, { status: 'completed' })}
+                            aria-label={`Complete ${t.title}`}
+                            className="mt-0.5 h-4.5 w-4.5 rounded-full border border-[var(--border-strong)] flex items-center justify-center text-transparent hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] shrink-0 transition-colors"
                           >
-                            <Timer className="h-3.5 w-3.5" />
+                            <Check className="h-2.5 w-2.5" />
                           </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            }
-
-            if (w.id === 'schedule') {
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col`}
-                >
-                  <div className="flex items-center justify-between mb-2.5">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Today&apos;s schedule</h2>
-                    <button
-                      type="button"
-                      onClick={() => setActiveNav('calendar')}
-                      className="inline-flex items-center gap-1 text-xs text-brand hover:underline"
-                    >
-                      <CalendarPlus className="h-3.5 w-3.5" /> Calendar
-                    </button>
-                  </div>
-                  {todayEvents.length === 0 ? (
-                    <p className="text-xs text-stone-500 py-4">No events scheduled today. Add blocks in Calendar or ask AI Planner.</p>
-                  ) : (
-                    <ul className="divide-y divide-stone-100 dark:divide-stone-800 max-h-56 overflow-y-auto">
-                      {todayEvents.map((ev) => (
-                        <li key={ev.id} className="py-2 flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="font-mono-num text-[11px] text-stone-500 w-20 shrink-0">
-                              {ev.startTime}–{ev.endTime}
-                            </span>
-                            <div className="min-w-0">
-                              <p className={`text-xs sm:text-sm font-medium truncate ${ev.completed ? 'line-through text-stone-400' : 'text-stone-900 dark:text-stone-100'}`}>
-                                {ev.title}
-                              </p>
-                              <p className="text-[11px] text-stone-500 truncate">{ev.category}{ev.location ? ` · ${ev.location}` : ''}</p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => updateEvent(ev.id, { completed: !ev.completed })}
-                            className={`text-[11px] font-medium px-2 py-1 rounded-md shrink-0 ${
-                              ev.completed
-                                ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                                : 'border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300'
-                            }`}
-                          >
-                            {ev.completed ? 'Done' : 'Check'}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            }
-
-            if (w.id === 'health') {
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-3`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Health & wellness</h2>
-                    <button type="button" onClick={() => openHealthTab('overview')} className="text-xs text-brand hover:underline">
-                      Open Health
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] -mx-4 -mb-4 sm:-mx-0 sm:mb-0 sm:border sm:rounded-lg text-xs">
-                    <div className="px-3 py-2.5">
-                      <p className="text-[11px] text-[var(--text-muted)]">Calories</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{summary?.nutrition.consumedCalories ?? 0}</p>
-                      <p className="text-[10px] text-[var(--text-muted)]">{summary?.nutrition.waterMl ?? 0} ml water</p>
-                    </div>
-                    <div className="px-3 py-2.5">
-                      <p className="text-[11px] text-[var(--text-muted)]">Sleep (7d)</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{avgSleep ? `${avgSleep}h` : '—'}</p>
-                      <p className="text-[10px] text-[var(--text-muted)]">Target {preferences?.bedTime || '23:00'}</p>
-                    </div>
-                    <div className="px-3 py-2.5">
-                      <p className="text-[11px] text-[var(--text-muted)]">Weight</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{latestWeight ? `${latestWeight.weightKg} kg` : '—'}</p>
-                      <p className="text-[10px] text-[var(--text-muted)]">Private</p>
-                    </div>
-                    <div className="px-3 py-2.5">
-                      <p className="text-[11px] text-[var(--text-muted)]">Last activity</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{latestWorkout ? `${latestWorkout.durationMinutes}m` : '—'}</p>
-                      <p className="text-[10px] text-[var(--text-muted)] truncate">{latestWorkout?.exerciseType || 'None logged'}</p>
-                    </div>
-                  </div>
-                </section>
-              );
-            }
-
-            if (w.id === 'habits') {
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad}`}
-                >
-                  <div className="flex items-center justify-between mb-2.5">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Daily anchors & care</h2>
-                    <button type="button" onClick={() => setActiveNav('habits')} className="text-xs text-brand hover:underline">
-                      Routines
-                    </button>
-                  </div>
-                  <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-                    {habits.slice(0, compact ? 4 : 6).map((h) => {
-                      const mode = habitCompletionMode.get(h.id);
-                      return (
-                        <li key={h.id} className="py-2 flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-medium text-stone-900 dark:text-stone-100 truncate">{h.title}</p>
-                            <p className="text-[10px] text-stone-500 truncate">
-                              {mode ? (mode === 'minimum' ? 'Done (minimum)' : mode === 'full' ? 'Done' : 'Rested / skipped') : `Min: ${h.minimumVersion}`}
+                            <p className="text-[13px] font-medium text-[var(--heading-color)] truncate">
+                              <span className="font-mono-num text-[var(--text-muted)] mr-1">{i + 1}.</span>
+                              {t.title}
+                            </p>
+                            <p className="text-[11px] text-[var(--text-muted)] capitalize">
+                              {t.priority}
+                              {t.deadline ? ` · Due ${formatDate(t.deadline)}` : ''}
+                              {t.estimatedMinutes ? ` · ${t.estimatedMinutes}m` : ''}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => logHabit(h.id, 'skipped')}
-                              className={`px-1.5 py-1 rounded text-[11px] ${
-                                mode === 'skipped' ? 'bg-stone-200 dark:bg-stone-700 text-stone-900 dark:text-stone-100 font-medium' : 'text-stone-400 hover:text-stone-600'
-                              }`}
-                              title="Rest is never penalized"
-                            >
-                              Rest
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => logHabit(h.id, 'minimum')}
-                              className={`px-2 py-1 rounded text-[11px] font-medium ${
-                                mode === 'minimum'
-                                  ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200'
-                                  : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300'
-                              }`}
-                            >
-                              Min
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => logHabit(h.id, 'full')}
-                              className={`px-2 py-1 rounded text-[11px] font-medium ${
-                                mode === 'full'
-                                  ? 'bg-brand text-white'
-                                  : 'border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200'
-                              }`}
-                            >
-                              Full
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openFocusTimer(t.id)}
+                          aria-label={`Focus on ${t.title}`}
+                          className="p-1.5 rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-brand shrink-0"
+                        >
+                          <Timer className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
                   </ul>
-                </section>
-              );
-            }
+                )}
+              </div>
 
-            if (w.id === 'progress') {
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-3`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Career & academic progress</h2>
-                    <button type="button" onClick={() => setActiveNav('career')} className="text-xs text-brand hover:underline">
-                      Explore
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] -mx-4 -mb-4 sm:-mx-0 sm:mb-0 sm:border sm:rounded-lg text-xs">
-                    <button type="button" onClick={() => setActiveNav('academics')} className="text-left px-3 py-2.5 hover:bg-[var(--surface-hover)] transition-colors">
-                      <p className="text-[11px] text-[var(--text-muted)]">Assignments</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{summary?.academics.pendingAssignmentsCount ?? 0} open</p>
-                      <p className="text-[10px] text-[var(--text-muted)]">{summary?.academics.upcomingExams.length ?? 0} upcoming exams</p>
-                    </button>
-                    <button type="button" onClick={() => setActiveNav('career')} className="text-left px-3 py-2.5 hover:bg-[var(--surface-hover)] transition-colors">
-                      <p className="text-[11px] text-[var(--text-muted)]">DSA & practice</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{summary?.career.dsaSolved ?? 0}/{summary?.career.dsaTotal ?? 0}</p>
-                      <p className="text-[10px] text-[var(--text-muted)]">{summary?.career.weeklyPracticeMinutes ?? 0}m this wk</p>
-                    </button>
-                    <button type="button" onClick={() => setActiveNav('projects')} className="text-left px-3 py-2.5 hover:bg-[var(--surface-hover)] transition-colors">
-                      <p className="text-[11px] text-[var(--text-muted)]">GitHub repos</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">{summary?.github.trackedReposCount ?? 0}</p>
-                      <p className="text-[10px] text-[var(--text-muted)]">{summary?.github.openIssuesCount ?? 0} issues · {summary?.github.openPrsCount ?? 0} PRs</p>
-                    </button>
-                    <button type="button" onClick={() => setActiveNav('languages')} className="text-left px-3 py-2.5 hover:bg-[var(--surface-hover)] transition-colors">
-                      <p className="text-[11px] text-[var(--text-muted)]">Languages</p>
-                      <p className="font-mono-num font-semibold text-sm mt-0.5 text-[var(--text-primary)]">
-                        {summary?.languages.reduce((a, l) => a + l.weeklyMinutes, 0) ?? 0}m
-                      </p>
-                      <p className="text-[10px] text-[var(--text-muted)] truncate">
-                        {summary?.languages.map((l) => l.language).join(', ') || 'Tamil & French'}
-                      </p>
-                    </button>
-                  </div>
-                </section>
-              );
-            }
+              <button
+                type="button"
+                onClick={() => openFocusTimer(topPriorities[0]?.id || null)}
+                className="life-btn-secondary w-full !py-2 !text-xs"
+              >
+                <Clock className="h-3.5 w-3.5" /> Start focused session
+              </button>
+            </section>
+          )}
 
-            if (w.id === 'goals') {
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad}`}
-                >
-                  <div className="flex items-center justify-between mb-2.5">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Goals & milestones</h2>
-                    <button type="button" onClick={() => setActiveNav('analytics')} className="text-xs text-brand hover:underline">
-                      All metrics
-                    </button>
-                  </div>
+          {isVisible('category_mix') && (
+            <ChartCard
+              className="lg:col-span-4"
+              title="Activity Mix"
+              subtitle={categoryMix.mode === 'minutes' ? 'Focus minutes by category' : 'Active tasks by category'}
+              empty={categoryMix.items.length === 0}
+              emptyTitle="No category activity yet"
+              emptyDescription="Add tasks or run a focus session to see where your attention goes."
+              emptyActionLabel="Add task"
+              onEmptyAction={() => setActiveNav('tasks')}
+            >
+              <EditorialDonutChart
+                data={categoryMix.items}
+                centerValue={categoryMix.mode === 'minutes' ? `${Math.round(categoryMix.total / 60 * 10) / 10}h` : categoryMix.total}
+                centerLabel={categoryMix.mode === 'minutes' ? 'focused' : 'tasks'}
+                unit={categoryMix.mode === 'minutes' ? 'm' : ''}
+                horizontalLegend
+                heightClass="h-44"
+              />
+            </ChartCard>
+          )}
+
+          {isVisible('habits') && (
+            <section className="lg:col-span-4 surface-card editorial-sage rounded-2xl p-5 flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-display text-[17px] font-medium text-[var(--heading-color)]">Habit Consistency</h2>
+                  <p className="text-[11px] text-[var(--text-secondary)]">Last 28 days of daily anchors</p>
+                </div>
+                <button type="button" onClick={() => setActiveNav('habits')} className="text-xs font-medium text-brand hover:underline">
+                  Routines
+                </button>
+              </div>
+
+              <EditorialHeatmap
+                cells={habitHeatmapCells}
+                maxCount={Math.max(1, habits.length)}
+                columnsClass="grid-cols-7"
+              />
+
+              <ul className="divide-y divide-[var(--border-subtle)] pt-1 border-t border-[var(--border-subtle)]">
+                {habits.slice(0, 3).map((h) => {
+                  const mode = habitCompletionMode.get(h.id);
+                  return (
+                    <li key={h.id} className="py-2 flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--heading-color)] truncate">{h.title}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => logHabit(h.id, 'skipped')}
+                          className={`px-1.5 py-0.5 rounded text-[10px] ${
+                            mode === 'skipped' ? 'bg-[var(--surface)] font-medium' : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          Rest
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => logHabit(h.id, 'minimum')}
+                          className={`px-2 py-0.5 rounded text-[10px] font-medium ${
+                            mode === 'minimum' ? 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]' : 'bg-[var(--surface)]/70 text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          Min
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => logHabit(h.id, 'full')}
+                          className={`px-2 py-0.5 rounded text-[10px] font-medium ${
+                            mode === 'full' ? 'bg-brand' : 'border border-[var(--border-strong)] bg-[var(--surface)]/65 text-[var(--heading-color)]'
+                          }`}
+                        >
+                          Full
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </section>
+      )}
+
+      {/* ROW 4 — GOALS, PROJECTS, RADAR & HEALTH / SLEEP / CYCLE (7 + 5) */}
+      {(isVisible('goals') || isVisible('health')) && (
+        <section className={`grid grid-cols-1 xl:grid-cols-12 ${gapClass} items-stretch`}>
+          {isVisible('goals') && (
+            <section className={`${isVisible('health') ? 'xl:col-span-7' : 'xl:col-span-12'} surface-card rounded-2xl p-5 flex flex-col gap-5`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="life-kicker">Vision & Execution</p>
+                  <h2 className="font-display text-lg font-medium text-[var(--heading-color)]">
+                    Goals, Active Projects & Life Balance
+                  </h2>
+                </div>
+                <div className="flex items-center gap-3 text-xs">
+                  <button type="button" onClick={() => setActiveNav('projects')} className="text-[var(--text-secondary)] hover:text-brand">Projects</button>
+                  <button type="button" onClick={() => setActiveNav('growth')} className="text-brand font-medium hover:underline">Growth</button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center flex-1">
+                <div className="md:col-span-5">
+                  <EditorialRadarChart data={balanceRadarData} primaryLabel="Progress" heightClass="h-56" />
+                </div>
+
+                <div className="md:col-span-7 space-y-4">
                   <div className="space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[var(--heading-color)]">Active Goals</span>
+                      <span className="font-mono-num text-[var(--text-muted)]">{goals.length}</span>
+                    </div>
                     {goals.length === 0 ? (
-                      <p className="text-xs text-stone-500 py-3">No active goals yet.</p>
+                      <p className="text-xs text-[var(--text-muted)]">Add goals in Your Year or Analytics to track progress.</p>
                     ) : (
-                      goals.slice(0, compact ? 3 : 5).map((g) => (
-                        <div key={g.id}>
-                          <div className="flex items-center justify-between text-xs mb-1 gap-2">
-                            <span className="font-medium text-stone-800 dark:text-stone-200 truncate">{g.title}</span>
-                            <span className="font-mono-num text-stone-500 shrink-0">{g.progressPercent}%</span>
+                      goals.slice(0, 3).map((g) => (
+                        <div key={g.id} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="truncate text-[var(--text-primary)]">{g.title}</span>
+                            <span className="font-mono-num text-[var(--text-muted)] shrink-0">{g.progressPercent}%</span>
                           </div>
-                          <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
-                            <div
-                              data-gsap-bar
-                              className="h-full bg-brand rounded-full origin-left"
-                              style={{ width: `${g.progressPercent}%` }}
-                            />
-                          </div>
+                          <ProgressBar percent={g.progressPercent} tone="lavender" />
                         </div>
                       ))
                     )}
-                    {summary?.milestones.total ? (
-                      <p className="text-[11px] text-stone-500 pt-1">
-                        Milestones completed: <span className="font-mono-num">{summary.milestones.completed}/{summary.milestones.total}</span>
+                  </div>
+
+                  <div className="pt-3 border-t border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav('projects')}
+                      className="rounded-xl p-3 bg-[var(--card-slate)] border border-[var(--card-slate-border)] text-left hover:border-[var(--editorial-slate)] transition-colors"
+                    >
+                      <p className="text-[11px] text-[var(--text-muted)]">Active Projects</p>
+                      <p className="font-mono-num text-lg font-semibold text-[var(--heading-color)] mt-0.5">{projects.length}</p>
+                      <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {projects[0]?.name || `${summary?.github.trackedReposCount ?? 0} GitHub repos`}
                       </p>
-                    ) : null}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav('reading')}
+                      className="rounded-xl p-3 bg-[var(--card-lavender)] border border-[var(--card-lavender-border)] text-left hover:border-[var(--editorial-lavender)] transition-colors"
+                    >
+                      <p className="text-[11px] text-[var(--text-muted)]">Books & Languages</p>
+                      <p className="font-mono-num text-lg font-semibold text-[var(--heading-color)] mt-0.5">
+                        {lifeSnap.reading?.completedYear ?? 0}/{lifeSnap.reading?.annualTarget ?? 12} books
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {languageTracks.length} languages · {lifeSnap.growth?.totalHours ?? 0}h growth
+                      </p>
+                    </button>
                   </div>
-                </section>
-              );
-            }
+                </div>
+              </div>
+            </section>
+          )}
 
-            if (w.id === 'finance_summary') {
-              const sym = lifeSnap.finance?.currency === 'USD' ? '$' : lifeSnap.finance?.currency === 'EUR' ? '€' : lifeSnap.finance?.currency === 'GBP' ? '£' : '₹';
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Money & budget</h2>
-                    <button type="button" onClick={() => setActiveNav('finance')} className="text-xs text-brand hover:underline">Open</button>
+          {isVisible('health') && (
+            <section className={`${isVisible('goals') ? 'xl:col-span-5' : 'xl:col-span-12'} flex flex-col ${gapClass}`}>
+              <div className="surface-card rounded-2xl p-5 flex-1 flex flex-col justify-between gap-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="font-display text-[17px] font-medium text-[var(--heading-color)]">Health & Sleep</h2>
+                    <p className="text-[11px] text-[var(--text-muted)]">7-day recovery trend & today&apos;s intake</p>
                   </div>
-                  <div className="space-y-1 text-xs">
-                    <p className="text-[var(--text-muted)]">Spent this month</p>
-                    <p className="text-lg font-semibold font-mono-num">
-                      {sym}{Math.round(lifeSnap.finance?.expenses ?? 0).toLocaleString('en-IN')}
-                    </p>
-                    <p className="text-[11px] font-mono-num text-[var(--text-muted)]">
-                      {lifeSnap.finance?.remaining !== null && lifeSnap.finance?.remaining !== undefined
-                        ? `Budget left: ${sym}${Math.round(lifeSnap.finance.remaining).toLocaleString('en-IN')} (${lifeSnap.finance.budgetPct ?? 0}%)`
-                        : 'Set a monthly budget limit'}
-                    </p>
-                  </div>
-                </section>
-              );
-            }
+                  <button type="button" onClick={() => openHealthTab('overview')} className="text-xs font-medium text-brand hover:underline">
+                    Open Health
+                  </button>
+                </div>
 
-            if (w.id === 'reading_progress') {
-              const r = lifeSnap.reading;
-              const pct = r && r.annualTarget > 0 ? Math.min(100, Math.round((r.completedYear / r.annualTarget) * 100)) : 0;
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Reading progress</h2>
-                    <button type="button" onClick={() => setActiveNav('reading')} className="text-xs text-brand hover:underline">Shelf</button>
-                  </div>
-                  <div className="space-y-1.5 text-xs">
-                    <p className="font-medium truncate">{r?.currentBook || 'No book active yet'}</p>
-                    <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
-                      <div className="h-full bg-brand rounded-full" style={{ width: `${r?.currentBook ? r.currentPct : pct}%` }} />
-                    </div>
-                    <p className="text-[11px] font-mono-num text-[var(--text-muted)]">
-                      {r?.completedYear ?? 0}/{r?.annualTarget ?? 12} books this year{r?.currentBook ? ` · ${r.currentPct}% done` : ''}
-                    </p>
-                  </div>
-                </section>
-              );
-            }
+                {sleepChartData.length > 0 ? (
+                  <EditorialLineChart
+                    data={sleepChartData}
+                    xKey="day"
+                    heightClass="h-32"
+                    unit="h"
+                    showLegend={false}
+                    series={[{ key: 'hours', label: 'Sleep', color: chartTheme.sage }]}
+                  />
+                ) : (
+                  <p className="text-xs text-[var(--text-muted)] py-3">Log sleep hours in Health to reveal your 7-day trend.</p>
+                )}
 
-            if (w.id === 'growth_focus') {
-              const g = lifeSnap.growth;
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-3`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-                      Monthly skills {g?.monthName ? `· ${g.monthName}` : ''}
-                    </h2>
-                    <button type="button" onClick={() => setActiveNav('growth')} className="text-xs text-brand hover:underline">Workspace</button>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
+                  <div>
+                    <p className="text-[11px] text-[var(--text-muted)]">Calories</p>
+                    <p className="font-mono-num font-semibold text-sm text-[var(--heading-color)]">{summary?.nutrition.consumedCalories ?? 0}</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">{summary?.nutrition.waterMl ?? 0} ml</p>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-2.5 space-y-1">
-                      <p className="text-[10px] font-medium text-brand">Academic</p>
-                      <p className="font-medium truncate">{g?.academicTitle || '—'}</p>
-                      <p className="font-mono-num text-[11px] text-[var(--text-muted)]">{g?.academicPct ?? 0}% complete</p>
-                    </div>
-                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-sunken)] p-2.5 space-y-1">
-                      <p className="text-[10px] font-medium text-amber-600 dark:text-amber-400">Enrichment</p>
-                      <p className="font-medium truncate">{g?.nonAcadTitle || '—'}</p>
-                      <p className="font-mono-num text-[11px] text-[var(--text-muted)]">{g?.nonAcadPct ?? 0}% complete</p>
-                    </div>
+                  <div>
+                    <p className="text-[11px] text-[var(--text-muted)]">Sleep avg</p>
+                    <p className="font-mono-num font-semibold text-sm text-[var(--heading-color)]">{avgSleep ? `${avgSleep}h` : '—'}</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">Bed {preferences?.bedTime || '23:00'}</p>
                   </div>
-                  <p className="text-[11px] font-mono-num text-[var(--text-muted)]">
-                    Total logged: {g?.totalHours ?? 0}h{g?.upcomingMilestone ? ` · Next: ${g.upcomingMilestone}` : ''}
+                  <div>
+                    <p className="text-[11px] text-[var(--text-muted)]">Weight</p>
+                    <p className="font-mono-num font-semibold text-sm text-[var(--heading-color)]">{latestWeight ? `${latestWeight.weightKg} kg` : '—'}</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">Private</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[var(--text-muted)]">Activity</p>
+                    <p className="font-mono-num font-semibold text-sm text-[var(--heading-color)]">{latestWorkout ? `${latestWorkout.durationMinutes}m` : '—'}</p>
+                    <p className="text-[10px] text-[var(--text-muted)] truncate">{latestWorkout?.exerciseType || 'None logged'}</p>
+                  </div>
+                </div>
+              </div>
+
+              {isVisible('cycle') && cycle?.showDashboardWidget !== false && (
+                <div className="surface-card editorial-blush rounded-2xl p-4">
+                  {sensitiveLocked ? (
+                    <PrivacyLockCard title="Personal check-in" compact />
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <Droplets className="h-4 w-4 text-[var(--accent-rose)] shrink-0" />
+                          <span className="font-display text-sm font-medium text-[var(--heading-color)]">Cycle Overview</span>
+                        </div>
+                        <Lock className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-mono-num text-lg font-semibold text-[var(--heading-color)]">
+                          {cycle?.currentCycleDay ? `Day ${cycle.currentCycleDay}` : 'Not set'}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-secondary)]">
+                          {cycle?.predictedNextPeriodStart
+                            ? `Next est. ${formatDate(cycle.predictedNextPeriodStart)}`
+                            : 'Private tracking'}
+                        </span>
+                      </div>
+                      <ProgressBar percent={cycleProgressPct} tone="rose" />
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setQuickCycleOpen(true)}
+                          className="flex-1 rounded-lg bg-brand/12 border border-brand/25 py-1.5 text-[11px] font-medium text-brand hover:bg-brand/18"
+                        >
+                          Quick log
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openHealthTab('cycle')}
+                          className="flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)]/70 py-1.5 text-[11px] font-medium text-[var(--heading-color)] hover:bg-[var(--surface)]"
+                        >
+                          Open tracker
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+        </section>
+      )}
+
+      {/* TODAY'S ROUTINE (full editorial width when enabled) */}
+      {isVisible('today_routine') && (
+        <section className="surface-card editorial-sage rounded-2xl overflow-hidden">
+          <TodayRoutineWidget compact={compact} cardPad="p-5" />
+        </section>
+      )}
+
+      {/* ROW 5 — FINANCE, DEADLINES / CHALLENGES & JOURNAL REFLECTION (4 + 4 + 4) */}
+      {(isVisible('finance_summary') || isVisible('deadlines') || isVisible('journal')) && (
+        <section className={`grid grid-cols-1 lg:grid-cols-12 ${gapClass} items-stretch`}>
+          {isVisible('finance_summary') && (
+            <section className="lg:col-span-4 surface-card editorial-champagne rounded-2xl p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Wallet className="h-4 w-4 text-[var(--accent-amber)]" />
+                  <h2 className="font-display text-[17px] font-medium text-[var(--heading-color)]">Monthly Finance</h2>
+                </div>
+                <button type="button" onClick={() => setActiveNav('finance')} className="text-xs font-medium text-brand hover:underline">
+                  Open
+                </button>
+              </div>
+
+              <EditorialDonutChart
+                data={finDonutData}
+                centerValue={`${finCurrency}${Math.round(finSpent).toLocaleString('en-IN')}`}
+                centerLabel={`of ${finCurrency}${Math.round(finLimit).toLocaleString('en-IN')}`}
+                valueFormatter={(v) => `${finCurrency}${Math.round(v).toLocaleString('en-IN')}`}
+                heightClass="h-40"
+              />
+
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--border-subtle)] text-xs">
+                <div>
+                  <p className="text-[11px] text-[var(--text-muted)]">Remaining</p>
+                  <p className="font-mono-num font-semibold text-sm text-[var(--heading-color)]">
+                    {finCurrency}{Math.round(finRemaining).toLocaleString('en-IN')}
                   </p>
-                </section>
-              );
-            }
+                </div>
+                <div>
+                  <p className="text-[11px] text-[var(--text-muted)]">Savings target</p>
+                  <p className="font-mono-num font-semibold text-sm text-[var(--heading-color)]">
+                    {finCurrency}{fin?.savingsTarget ?? 750}
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
 
-            if (w.id === 'journal') {
-              if (sensitiveLocked) {
-                return (
-                  <section
-                    key={w.id}
-                    data-widget-id={w.id}
-                    data-gsap-stagger
-                    className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-center`}
-                  >
-                    <PrivacyLockCard title="Private reflection" compact />
-                  </section>
-                );
-              }
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-between gap-3`}
-                >
+          {isVisible('deadlines') && (
+            <section className="lg:col-span-4 surface-card editorial-slate rounded-2xl p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-[17px] font-medium text-[var(--heading-color)]">Deadlines & Sprints</h2>
+                  <button type="button" onClick={() => setActiveNav('challenges')} className="text-xs font-medium text-brand hover:underline">
+                    Challenges
+                  </button>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  {summary?.academics.upcomingExams.slice(0, 2).map((ex) => (
+                    <div key={ex.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-[var(--heading-color)]">{ex.title}</span>
+                      <span className="font-mono-num text-[var(--accent-amber)] shrink-0">{formatDate(ex.examDate)}</span>
+                    </div>
+                  ))}
+                  {summary?.academics.dueSoonAssignments.slice(0, 2).map((asgn) => (
+                    <div key={asgn.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[var(--text-primary)]">{asgn.title}</span>
+                      <span className="font-mono-num text-[var(--text-muted)] shrink-0">
+                        {asgn.dueDate ? formatDate(asgn.dueDate) : 'Open'}
+                      </span>
+                    </div>
+                  ))}
+                  {lifeSnap.expansion?.challenges.slice(0, 2).map((ch) => {
+                    const pct = ch.durationDays > 0 ? Math.min(100, Math.round((ch.completedDaysCount / ch.durationDays) * 100)) : 0;
+                    return (
+                      <div key={ch.id} className="space-y-1 pt-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate flex items-center gap-1.5 text-[var(--heading-color)] font-medium">
+                            <Flame className="h-3.5 w-3.5 text-[var(--accent-amber)] shrink-0" />
+                            {ch.title}
+                          </span>
+                          <span className="font-mono-num text-[var(--text-muted)] shrink-0">{ch.currentStreak}d</span>
+                        </div>
+                        <ProgressBar percent={pct} tone="terracotta" />
+                      </div>
+                    );
+                  })}
+                  {!summary?.academics.upcomingExams.length &&
+                    !summary?.academics.dueSoonAssignments.length &&
+                    !lifeSnap.expansion?.challenges.length && (
+                      <p className="text-xs text-[var(--text-muted)] py-3">
+                        No urgent deadlines or active challenges right now.
+                      </p>
+                    )}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                <button type="button" onClick={() => setActiveNav('people')} className="inline-flex items-center gap-1 hover:text-brand">
+                  <Users className="h-3.5 w-3.5" /> People ({lifeSnap.expansion?.reminders.upcomingBirthdays.length ?? 0})
+                </button>
+                <button type="button" onClick={() => setActiveNav('travel')} className="inline-flex items-center gap-1 hover:text-brand">
+                  <Plane className="h-3.5 w-3.5" /> Travel ({lifeSnap.expansion?.travel.length ?? 0})
+                </button>
+              </div>
+            </section>
+          )}
+
+          {isVisible('journal') && (
+            <section className="lg:col-span-4 surface-card editorial-lavender rounded-2xl p-5 flex flex-col justify-between gap-4">
+              {sensitiveLocked ? (
+                <PrivacyLockCard title="Private reflection" compact />
+              ) : (
+                <>
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-                      <BookOpen className="h-4 w-4 text-brand" /> Daily reflection
-                    </h2>
-                    <button type="button" onClick={() => setActiveNav('journal')} className="text-xs text-brand hover:underline">
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="h-4 w-4 text-[var(--dusty-rose)] dark:text-[var(--blush-pink)]" />
+                      <h2 className="font-display text-[17px] font-medium text-[var(--heading-color)]">Journal & Reflection</h2>
+                    </div>
+                    <button type="button" onClick={() => setActiveNav('journal')} className="text-xs font-medium text-brand hover:underline">
                       Write
                     </button>
                   </div>
+
                   {latestJournal ? (
-                    <div className="space-y-1">
-                      <p className="text-xs text-stone-500 font-mono-num">{formatDate(latestJournal.date)} · {latestJournal.mood || 'Reflection'}</p>
-                      <p className="text-xs text-stone-700 dark:text-stone-300 line-clamp-2">
-                        {latestJournal.highlights || latestJournal.content || 'Recent reflection saved privately.'}
+                    <blockquote className="space-y-2 flex-1">
+                      <p className="font-display text-[15px] leading-relaxed text-[var(--heading-color)] line-clamp-4">
+                        &ldquo;{latestJournal.highlights || latestJournal.content || 'Private reflection saved.'}&rdquo;
                       </p>
-                    </div>
+                      <footer className="text-[11px] text-[var(--text-muted)] font-mono-num">
+                        {formatDate(latestJournal.date)} · {latestJournal.mood || 'Reflection'}
+                      </footer>
+                    </blockquote>
                   ) : (
-                    <p className="text-xs text-stone-500">Take two quiet minutes to note what went well and what can wait.</p>
+                    <p className="text-xs leading-relaxed text-[var(--text-secondary)] flex-1">
+                      Take two quiet minutes at day&apos;s end to record what went well, what felt heavy, and what can wait until tomorrow.
+                    </p>
                   )}
-                </section>
-              );
-            }
 
-            if (w.id === 'challenges') {
-              const list = lifeSnap.expansion?.challenges || [];
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-3`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-                      <Flame className="h-4 w-4 text-brand" /> Current challenges
-                    </h2>
-                    <button type="button" onClick={() => setActiveNav('challenges')} className="text-xs text-brand hover:underline">
-                      Open
+                  <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
+                    <button type="button" onClick={() => setActiveNav('vision')} className="text-[var(--text-secondary)] hover:text-brand">
+                      {lifeSnap.expansion?.vision.wordOfYear
+                        ? `2027 Word: ${lifeSnap.expansion.vision.wordOfYear}`
+                        : 'Set annual vision'}
+                    </button>
+                    <button type="button" onClick={() => setActiveNav('reset')} className="text-brand font-medium hover:underline">
+                      Weekly reset
                     </button>
                   </div>
-                  {list.length === 0 ? (
-                    <p className="text-xs text-stone-500">No active challenges yet. Start a 7, 21, or 30-day sprint.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {list.map((ch) => {
-                        const pct = ch.durationDays > 0 ? Math.min(100, Math.round((ch.completedDaysCount / ch.durationDays) * 100)) : 0;
-                        return (
-                          <div key={ch.id} className="space-y-1">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="truncate text-[var(--text-primary)]">{ch.title}</span>
-                              <span className="font-mono-num text-[var(--text-muted)] shrink-0 ml-2">{ch.currentStreak}d · {pct}%</span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
-                              <div className="h-full bg-[var(--brand-primary)] rounded-full" style={{ width: `${pct}%` }} />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-              );
-            }
-
-            if (w.id === 'annual_vision') {
-              const v = lifeSnap.expansion?.vision;
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} flex flex-col justify-between gap-2.5`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-                      <Sparkles className="h-4 w-4 text-brand" /> {v?.year || today.slice(0, 4)} Vision
-                    </h2>
-                    <button type="button" onClick={() => setActiveNav('vision')} className="text-xs text-brand hover:underline">
-                      Open
-                    </button>
-                  </div>
-                  {v?.hasVision ? (
-                    <div className="space-y-1.5">
-                      <p className="text-lg font-medium text-[var(--text-primary)]">{v.wordOfYear || 'Set your word'}</p>
-                      <p className="text-xs text-[var(--text-secondary)] font-mono-num">
-                        Pillars {v.avgPillarProgress}% · Milestones {v.milestonesDone}/{v.milestonesTotal}
-                      </p>
-                      <div className="h-1.5 rounded-full bg-[var(--surface-sunken)] overflow-hidden">
-                        <div className="h-full bg-[var(--accent-sage)] rounded-full" style={{ width: `${v.avgPillarProgress}%` }} />
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-stone-500">Define your word of the year, 7 life pillars, and quarterly milestones.</p>
-                  )}
-                </section>
-              );
-            }
-
-            if (w.id === 'personal_reminders') {
-              const rem = lifeSnap.expansion?.reminders;
-              const bdays = rem?.upcomingBirthdays || [];
-              const overdue = rem?.overdueContacts || [];
-              const hh = rem?.householdDue || [];
-              const total = bdays.length + overdue.length + hh.length;
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-                      <Users className="h-4 w-4 text-brand" /> Personal reminders
-                    </h2>
-                    <div className="flex items-center gap-2 text-xs">
-                      <button type="button" onClick={() => setActiveNav('people')} className="text-brand hover:underline">People</button>
-                      <button type="button" onClick={() => setActiveNav('household')} className="text-[var(--text-muted)] hover:underline">Household</button>
-                    </div>
-                  </div>
-                  {total === 0 ? (
-                    <p className="text-xs text-stone-500">All caught up on birthdays, check-ins, and household reminders.</p>
-                  ) : (
-                    <div className="space-y-1.5 text-xs">
-                      {bdays.map((b) => (
-                        <div key={`b_${b.id}`} className="flex items-center justify-between">
-                          <span className="truncate">{b.name}&apos;s birthday</span>
-                          <span className="font-mono-num text-brand shrink-0">{b.daysUntil === 0 ? 'Today' : `in ${b.daysUntil}d`}</span>
-                        </div>
-                      ))}
-                      {overdue.map((c) => (
-                        <div key={`o_${c.id}`} className="flex items-center justify-between text-[var(--accent-amber)]">
-                          <span className="truncate">Check in: {c.name}</span>
-                          <span className="capitalize shrink-0">{c.relationship}</span>
-                        </div>
-                      ))}
-                      {hh.map((h) => (
-                        <div key={`h_${h.id}`} className="flex items-center justify-between text-[var(--text-secondary)]">
-                          <span className="truncate">{h.title}</span>
-                          <span className="font-mono-num shrink-0">{h.dueDate ? formatDate(h.dueDate) : h.status.replace('_', ' ')}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              );
-            }
-
-            if (w.id === 'upcoming_travel') {
-              const trips = lifeSnap.expansion?.travel || [];
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-                      <Plane className="h-4 w-4 text-brand" /> Upcoming travel
-                    </h2>
-                    <button type="button" onClick={() => setActiveNav('travel')} className="text-xs text-brand hover:underline">
-                      Open
-                    </button>
-                  </div>
-                  {trips.length === 0 ? (
-                    <p className="text-xs text-stone-500">No upcoming trips planned yet.</p>
-                  ) : (
-                    <div className="space-y-1.5 text-xs">
-                      {trips.map((t) => (
-                        <div key={t.id} className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[var(--text-primary)]">{t.title}</span>
-                          <span className="font-mono-num text-[var(--text-muted)] shrink-0">{t.startDate ? formatDate(t.startDate) : t.destination}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              );
-            }
-
-            if (w.id === 'learning_progress') {
-              const lp = lifeSnap.expansion?.learning;
-              return (
-                <section
-                  key={w.id}
-                  data-widget-id={w.id}
-                  data-gsap-stagger
-                  className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad} space-y-2.5`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Learning progress</h2>
-                    <div className="flex items-center gap-2 text-xs">
-                      <button type="button" onClick={() => setActiveNav('library')} className="text-brand hover:underline">Library</button>
-                      <button type="button" onClick={() => setActiveNav('languages')} className="text-[var(--text-muted)] hover:underline">Languages</button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <div className="rounded-lg bg-[var(--surface-sunken)] p-2">
-                      <p className="text-[10px] text-[var(--text-muted)]">Books</p>
-                      <p className="font-mono-num text-sm font-medium">{lp?.booksReading ?? 0} active</p>
-                    </div>
-                    <div className="rounded-lg bg-[var(--surface-sunken)] p-2">
-                      <p className="text-[10px] text-[var(--text-muted)]">Library</p>
-                      <p className="font-mono-num text-sm font-medium">{lp?.libraryTotal ?? 0} saved</p>
-                    </div>
-                    <div className="rounded-lg bg-[var(--surface-sunken)] p-2">
-                      <p className="text-[10px] text-[var(--text-muted)]">Languages</p>
-                      <p className="font-mono-num text-sm font-medium">{lp?.languages?.length ?? 0} tracks</p>
-                    </div>
-                  </div>
-                  {lp?.languages && lp.languages.length > 0 && (
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--text-secondary)]">
-                      {lp.languages.map((lang) => (
-                        <span key={lang.id}>{lang.language} · {lang.currentLevel}</span>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              );
-            }
-
-            // focus chart widget
-            return (
-              <section
-                key={w.id}
-                data-widget-id={w.id}
-                data-gsap-stagger
-                className={`${colSpanClass(w.size)} surface-card rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 ${cardPad}`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Weekly focus</h2>
-                  <span className="font-mono-num text-[11px] text-stone-500">
-                    Lv {profile?.level || 1} · {profile?.xp || 0} XP
-                  </span>
-                </div>
-                <div className={compact ? 'h-36' : 'h-48'}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={weeklyFocusData}>
-                      <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} width={28} />
-                      <Tooltip
-                        contentStyle={{
-                          borderRadius: 8,
-                          fontSize: 12,
-                          backgroundColor: 'var(--surface-elevated)',
-                          borderColor: 'var(--border-strong)',
-                          color: 'var(--text-primary)',
-                        }}
-                      />
-                      <Bar
-                        dataKey="minutes"
-                        fill={
-                          preferences?.primaryColor && preferences.primaryColor.toLowerCase() !== '#0f766e'
-                            ? preferences.primaryColor
-                            : preferences?.themeMode === 'light'
-                              ? '#6d52c7'
-                              : '#a78bfa'
-                        }
-                        radius={[3, 3, 0, 0]}
-                        isAnimationActive={!prefersReducedMotion()}
-                        animationDuration={550}
-                        animationEasing="ease-out"
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </section>
-            );
-          })}
-      </div>
+                </>
+              )}
+            </section>
+          )}
+        </section>
+      )}
 
       {/* Inline Compact Cycle Quick Log Modal */}
       {quickCycleOpen && (
-        <div ref={qcBackdropRef} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div ref={qcPanelRef} className="w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 space-y-4">
+        <div ref={qcBackdropRef} className="fixed inset-0 z-50 flex items-center justify-center bg-[#22080f]/55 backdrop-blur-[2px] p-4">
+          <div ref={qcPanelRef} className="w-full max-w-sm rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-semibold">Quick cycle check-in</h3>
-                <p className="text-[11px] text-stone-500 font-mono-num">{formatDate(today)}</p>
+                <h3 className="font-display text-base font-medium text-[var(--heading-color)]">Quick cycle check-in</h3>
+                <p className="text-[11px] text-[var(--text-muted)] font-mono-num">{formatDate(today)}</p>
               </div>
-              <button type="button" onClick={() => setQuickCycleOpen(false)} className="text-stone-400 hover:text-stone-700">
+              <button type="button" onClick={() => setQuickCycleOpen(false)} className="text-[var(--text-muted)] hover:text-[var(--heading-color)]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-stone-600 dark:text-stone-400">Bleeding flow</p>
+              <p className="text-xs font-medium text-[var(--text-secondary)]">Bleeding flow</p>
               <div className="flex flex-wrap gap-1.5">
                 {(['none', 'spotting', 'light', 'medium', 'heavy'] as const).map((f) => (
                   <button
@@ -1580,7 +1609,9 @@ export const DashboardView: React.FC = () => {
                     type="button"
                     onClick={() => setQcFlow(f)}
                     className={`rounded-lg px-2.5 py-1 text-xs capitalize border ${
-                      qcFlow === f ? 'bg-rose-500/15 border-rose-500/50 text-rose-600 dark:text-rose-300 font-medium' : 'border-stone-200 dark:border-stone-700'
+                      qcFlow === f
+                        ? 'bg-[var(--accent-rose-soft)] border-[var(--accent-rose)] text-[var(--accent-rose)] font-medium'
+                        : 'border-[var(--border-strong)] text-[var(--text-secondary)]'
                     }`}
                   >
                     {f}
@@ -1589,7 +1620,7 @@ export const DashboardView: React.FC = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-stone-600 dark:text-stone-400">Mood</p>
+              <p className="text-xs font-medium text-[var(--text-secondary)]">Mood</p>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_MOODS.map((m) => (
                   <button
@@ -1597,7 +1628,7 @@ export const DashboardView: React.FC = () => {
                     type="button"
                     onClick={() => setQcMood(qcMood === m ? '' : m)}
                     className={`rounded-lg px-2.5 py-1 text-xs border ${
-                      qcMood === m ? 'bg-brand text-white border-brand' : 'border-stone-200 dark:border-stone-700'
+                      qcMood === m ? 'bg-brand border-transparent' : 'border-[var(--border-strong)] text-[var(--text-secondary)]'
                     }`}
                   >
                     {m}
@@ -1606,7 +1637,7 @@ export const DashboardView: React.FC = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-stone-600 dark:text-stone-400">Energy (1–5)</p>
+              <p className="text-xs font-medium text-[var(--text-secondary)]">Energy (1–5)</p>
               <div className="flex gap-1.5">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
@@ -1614,7 +1645,7 @@ export const DashboardView: React.FC = () => {
                     type="button"
                     onClick={() => setQcEnergy(qcEnergy === n ? null : n)}
                     className={`flex-1 rounded-lg py-1.5 text-xs font-mono-num border ${
-                      qcEnergy === n ? 'bg-brand text-white border-brand' : 'border-stone-200 dark:border-stone-700'
+                      qcEnergy === n ? 'bg-brand border-transparent' : 'border-[var(--border-strong)] text-[var(--text-secondary)]'
                     }`}
                   >
                     {n}
@@ -1622,24 +1653,17 @@ export const DashboardView: React.FC = () => {
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickCycleOpen(false);
-                  openHealthTab('cycle');
-                }}
-                className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 py-2 text-xs font-medium"
-              >
-                Full tracker
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setQuickCycleOpen(false)} className="life-btn-secondary !py-1.5 !px-3 !text-xs">
+                Cancel
               </button>
               <button
                 type="button"
                 disabled={savingQc}
-                onClick={saveQuickCycleLog}
-                className="flex-1 rounded-lg bg-brand py-2 text-xs font-medium text-white disabled:opacity-60"
+                onClick={() => void saveQuickCycleLog()}
+                className="life-btn-primary !py-1.5 !px-4 !text-xs disabled:opacity-60"
               >
-                {savingQc ? 'Saving...' : 'Save log'}
+                {savingQc ? 'Saving...' : 'Save'}
               </button>
             </div>
           </div>

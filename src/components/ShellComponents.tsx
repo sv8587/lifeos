@@ -17,6 +17,7 @@ import { getTodayIsoIst } from '../lib/dateTimeFormat';
 import { useAppStore } from '../store/useAppStore';
 import { MOTION_DUR, MOTION_EASE, MOTION_STAGGER, animateEntrance, useGSAP } from '../lib/motion';
 import { useModalMotion } from './ui/MotionPrimitives';
+import authEditorialImg from '../assets/images/auth_editorial_panel_1798877236665.jpg';
 
 export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -427,23 +428,33 @@ export const AuthScreen: React.FC = () => {
         </p>
       </div>
 
-      <div className="hidden lg:flex flex-1 bg-[#0c0c10] text-[#ececf2] border-l border-[var(--border-subtle)] p-16 flex-col justify-center">
-        <div className="max-w-md space-y-9">
+      <div className="hidden lg:flex relative flex-1 bg-[#260911] text-[#F7F0E8] border-l border-[#E4CDAF]/15 overflow-hidden flex-col justify-end p-14">
+        <img
+          src={authEditorialImg}
+          alt="Deep burgundy study sanctuary"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover opacity-80"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-[#1f070e]/95 via-[#2e0c16]/72 to-[#2e0c16]/32"
+        />
+        <div className="relative z-10 max-w-md space-y-7">
           <div data-auth-item>
-            <p className="font-mono-num text-xs text-[#a78bfa] mb-2">01 · Realistic Daily Planning</p>
-            <p className="font-display text-xl font-normal text-[#ececf2] leading-snug">
+            <p className="font-mono-num text-xs text-[#E4CDAF] mb-1.5 tracking-wide">01 · Realistic Daily Planning</p>
+            <p className="font-display text-lg font-normal text-[#F7F0E8] leading-snug">
               Caps focused work to your real daily capacity and protects late-night recovery.
             </p>
           </div>
-          <div data-auth-item className="border-t border-white/[0.08] pt-9">
-            <p className="font-mono-num text-xs text-[#73b396] mb-2">02 · Minimum-Day Anchors</p>
-            <p className="font-display text-xl font-normal text-[#ececf2] leading-snug">
+          <div data-auth-item className="border-t border-[#E4CDAF]/20 pt-6">
+            <p className="font-mono-num text-xs text-[#BCC092] mb-1.5 tracking-wide">02 · Minimum-Day Anchors</p>
+            <p className="font-display text-lg font-normal text-[#F7F0E8] leading-snug">
               Short yoga, gentle skincare, and flexible windows. Showing up counts even on hectic days.
             </p>
           </div>
-          <div data-auth-item className="border-t border-white/[0.08] pt-9">
-            <p className="font-mono-num text-xs text-[#d98299] mb-2">03 · Private, Synced, Offline-Ready</p>
-            <p className="font-display text-xl font-normal text-[#ececf2] leading-snug">
+          <div data-auth-item className="border-t border-[#E4CDAF]/20 pt-6">
+            <p className="font-mono-num text-xs text-[#D7A6AD] mb-1.5 tracking-wide">03 · Private, Synced, Offline-Ready</p>
+            <p className="font-display text-lg font-normal text-[#F7F0E8] leading-snug">
               Relational PostgreSQL with PIN-locked private modules and local offline queuing.
             </p>
           </div>

@@ -22,6 +22,7 @@ import readingRoutes from './src/server/readingRoutes.ts';
 import growthRoutes from './src/server/growthRoutes.ts';
 import lifeCoreExpansionRoutes from './src/server/lifeCoreExpansionRoutes.ts';
 import lifeLifestyleRoutes from './src/server/lifeLifestyleRoutes.ts';
+import visionBoardRoutes from './src/server/visionBoardRoutes.ts';
 import aiRoutes from './src/server/aiRoutes.ts';
 import { getAllowedOrigins } from './src/server/cryptoHelpers.ts';
 
@@ -110,6 +111,7 @@ app.use('/api/reading', readingRoutes);
 app.use('/api/growth', growthRoutes);
 app.use('/api/life', lifeCoreExpansionRoutes);
 app.use('/api/life', lifeLifestyleRoutes);
+app.use('/api/vision-board', visionBoardRoutes);
 app.use('/api/ai', aiRoutes);
 
 const isProd = process.env['NODE_ENV'] === 'production';

@@ -15,8 +15,10 @@ import {
 import { authFetch } from '../../lib/firebase';
 import { formatDate, getTodayIsoIst } from '../../lib/dateTimeFormat';
 import { ROUTINE_DOMAIN_META, type RoutineDomain } from '../../lib/routineEngine';
+import { LIFEOS_BRAND, resolveBrandPrimary } from '../../lib/theme';
 import { useAppStore } from '../../store/useAppStore';
 import { DateInput } from '../ui/DateTimeInputs';
+import { EditorialTooltip } from '../ui/LifeCharts';
 import type { RoutineAnalyticsResponse } from './routineTypes';
 
 interface Props {
@@ -113,12 +115,7 @@ export const RoutineAnalyticsPanel: React.FC<Props> = ({
     }
   };
 
-  const primaryColor =
-    preferences?.primaryColor && preferences.primaryColor.toLowerCase() !== '#0f766e'
-      ? preferences.primaryColor
-      : preferences?.themeMode === 'light'
-        ? '#6d52c7'
-        : '#a78bfa';
+  const primaryColor = resolveBrandPrimary(preferences?.primaryColor, preferences?.themeMode === 'dark');
 
   return (
     <div className="space-y-4">
@@ -212,11 +209,11 @@ export const RoutineAnalyticsPanel: React.FC<Props> = ({
                     <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} />
                     <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} interval={range === '30d' ? 4 : 0} />
                     <YAxis tick={{ fontSize: 10, fill: '#78716c' }} width={24} allowDecimals={false} />
-                    <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                    <Tooltip content={<EditorialTooltip />} />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Bar dataKey="completed" name="Full" stackId="a" fill={primaryColor} radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="minimum" name="Minimum" stackId="a" fill="#d97706" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="skipped" name="Rest/Skip" fill="#a8a29e" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="minimum" name="Minimum" stackId="a" fill={LIFEOS_BRAND.terracotta} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="skipped" name="Rest/Skip" fill={LIFEOS_BRAND.champagne} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -230,11 +227,11 @@ export const RoutineAnalyticsPanel: React.FC<Props> = ({
                     <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.15} />
                     <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#78716c' }} interval={range === '30d' ? 4 : 0} />
                     <YAxis domain={[0, 5]} tick={{ fontSize: 10, fill: '#78716c' }} width={24} />
-                    <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                    <Tooltip content={<EditorialTooltip />} />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Line type="monotone" dataKey="energy" name="Energy" stroke={primaryColor} strokeWidth={2} connectNulls />
-                    <Line type="monotone" dataKey="sleepQuality" name="Sleep" stroke="#059669" strokeWidth={2} connectNulls />
-                    <Line type="monotone" dataKey="stress" name="Stress" stroke="#e11d48" strokeWidth={1.8} connectNulls />
+                    <Line type="monotone" dataKey="sleepQuality" name="Sleep" stroke={LIFEOS_BRAND.mutedSage} strokeWidth={2} connectNulls />
+                    <Line type="monotone" dataKey="stress" name="Stress" stroke={LIFEOS_BRAND.dustyRose} strokeWidth={1.8} connectNulls />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
